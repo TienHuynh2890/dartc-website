@@ -1,0 +1,14 @@
+# Chuẩn hoá line ending giữa Linux/macOS và Windows
+* text=auto
+
+*.js   text eol=lf
+*.json text eol=lf
+*.sh   text eol=lf
+*.md   text eol=lf
+*.yml  text eol=lf
+*.css  text eol=lf
+*.html text eol=lf
+
+# File batch của Windows phải dùng CRLF
+*.cmd  text eol=crlf
+*.bat  text eol=crlf

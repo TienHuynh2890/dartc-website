@@ -1,0 +1,721 @@
+#!/usr/bin/env node
+'use strict';
+
+/*
+ * dartc-website — công cụ điều khiển website tĩnh.
+ *
+ * Chạy được trên Linux, macOS và Windows, chỉ cần Node.js >= 18.
+ * Không phụ thuộc bash, tmux hay python.
+ *
+ *   dartc-website run [thư-mục]   trỏ website sang thư mục HTML
+ *   dartc-website start|stop|restart|status|logs
+ *   dartc-website visitors [-w] [-i] [-u] [--json]
+ *   dartc-website check [IP]
+ *   dartc-website admin reset|on|off|status|log
+ *   dartc-website site | man | --help | --version
+ */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const https = require('node:https');
+const { spawnSync } = require('node:child_process');
+
+const { APP_DIR, defaultStateDir, resolvePort } = require('../lib/config');
+const manager = require('../lib/manager');
+
+const VERSION = '2.0.0';
+const PORT = resolvePort(process.env.PORT);
+const STATE_DIR = defaultStateDir();
+const PUBLIC_URL = (process.env.PUBLIC_URL || 'https://dartc.site').replace(/\/+$/, '');
+const SITE_ROOT_FILE = path.join(APP_DIR, '.site-root');
+const WATCH_SCRIPT = path.join(APP_DIR, 'lib', 'watch.js');
+const ADMIN_SCRIPT = path.join(APP_DIR, 'lib', 'admin-pass.js');
+const IS_WINDOWS = process.platform === 'win32';
+
+const COLOR = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
+const C = {
+  reset: COLOR ? '\x1b[0m' : '',
+  dim: COLOR ? '\x1b[2m' : '',
+  bold: COLOR ? '\x1b[1m' : '',
+  green: COLOR ? '\x1b[32m' : '',
+  red: COLOR ? '\x1b[31m' : '',
+  yellow: COLOR ? '\x1b[33m' : '',
+  cyan: COLOR ? '\x1b[36m' : '',
+};
+
+function info(message) {
+  process.stdout.write(`${message}\n`);
+}
+function ok(message) {
+  process.stdout.write(`${C.green}✔${C.reset} ${message}\n`);
+}
+function warn(message) {
+  process.stdout.write(`${C.yellow}!${C.reset} ${message}\n`);
+}
+function fail(message) {
+  process.stderr.write(`${C.red}✘${C.reset} ${message}\n`);
+}
+
+function trimSlash(value) {
+  return String(value).replace(/\r?\n$/, '');
+}
+
+/* ------------------------------------------------------------------ */
+/* HTTP helpers                                                       */
+/* ------------------------------------------------------------------ */
+
+function requestText(url, timeout = 10000, redirects = 3) {
+  return new Promise((resolve, reject) => {
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+
+    const lib = parsed.protocol === 'https:' ? https : http;
+    const req = lib.get(
+      parsed,
+      {
+        timeout,
+        headers: {
+          'User-Agent': `dartc-website/${VERSION}`,
+          Accept: 'application/json, text/plain, */*',
+        },
+      },
+      (res) => {
+        const location = res.headers.location;
+        if (location && [301, 302, 303, 307, 308].includes(res.statusCode) && redirects > 0) {
+          res.resume();
+          resolve(requestText(new URL(location, parsed).toString(), timeout, redirects - 1));
+          return;
+        }
+
+        let raw = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          raw += chunk;
+        });
+        res.on('end', () => {
+          if (res.statusCode >= 400) {
+            const err = new Error(`HTTP ${res.statusCode}`);
+            err.statusCode = res.statusCode;
+            err.body = raw;
+            reject(err);
+            return;
+          }
+          resolve(raw);
+        });
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+  });
+}
+
+async function requestJson(url, timeout) {
+  const raw = await requestText(url, timeout);
+  return JSON.parse(raw);
+}
+
+/* ------------------------------------------------------------------ */
+/* Thư mục phục vụ                                                    */
+/* ------------------------------------------------------------------ */
+
+function samePath(a, b) {
+  const left = path.resolve(a);
+  const right = path.resolve(b);
+  return IS_WINDOWS ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+
+function isSameOrInside(parent, child) {
+  const rel = path.relative(path.resolve(parent), path.resolve(child));
+  if (rel === '') return true;
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  return true;
+}
+
+function forbiddenRoots() {
+  if (IS_WINDOWS) {
+    const parsed = path.parse(APP_DIR);
+    return [
+      parsed.root,
+      path.join(parsed.root, 'Windows'),
+      path.join(parsed.root, 'Program Files'),
+      path.join(parsed.root, 'Program Files (x86)'),
+      path.join(parsed.root, 'ProgramData'),
+    ];
+  }
+  return ['/', '/home', '/root', '/etc', '/usr', '/var', '/boot', '/proc', '/sys', '/dev', '/run', '/srv'];
+}
+
+function validateDir(target) {
+  const candidate = path.resolve(target);
+  let real;
+  try {
+    real = fs.realpathSync(candidate);
+  } catch {
+    throw new Error(`Không tồn tại: ${candidate}`);
+  }
+
+  if (!fs.statSync(real).isDirectory()) {
+    throw new Error(`Không phải thư mục: ${real}`);
+  }
+
+  const roots = forbiddenRoots();
+  for (const root of roots) {
+    if (samePath(real, root)) {
+      throw new Error(`Không cho phép phục vụ thư mục hệ thống: ${real}`);
+    }
+  }
+
+  const home = os.homedir();
+  if (samePath(real, home) || isSameOrInside(real, home)) {
+    throw new Error('Không cho phép phục vụ thư mục home hoặc thư mục cha của home.');
+  }
+
+  const lower = real.toLowerCase();
+  const sensitive = ['.ssh', '.gnupg', '.cloudflared'];
+  for (const name of sensitive) {
+    if (lower === name || lower.endsWith(path.sep + name) || lower.includes(path.sep + name + path.sep)) {
+      throw new Error(`Thư mục chứa dữ liệu nhạy cảm, không phục vụ: ${real}`);
+    }
+  }
+
+  return real;
+}
+
+function currentRoot() {
+  return manager.currentRoot({ stateDir: STATE_DIR });
+}
+
+function siteInfo() {
+  return requestJson(`http://127.0.0.1:${PORT}/__dartc/info`, 3000);
+}
+
+/* ------------------------------------------------------------------ */
+/* Lệnh                                                               */
+/* ------------------------------------------------------------------ */
+
+async function cmdRun(args) {
+  const target = args[0];
+  if (target === '-h' || target === '--help') {
+    info(`Dùng: dartc-website run [thư-mục]
+
+  Không truyền thư mục : quay lại website mặc định (public/)
+  <thư-mục>            phục vụ thư mục HTML đó
+
+  Ví dụ:
+    dartc-website run ./public
+    dartc-website run ~/my-site
+    dartc-website run "C:\\Users\\me\\site"`);
+    return;
+  }
+
+  let dir;
+  if (!target) {
+    dir = path.join(APP_DIR, 'public');
+    info('Dùng lại website mặc định của dartc-website.');
+  } else {
+    dir = validateDir(target);
+  }
+
+  if (!fs.existsSync(path.join(dir, 'index.html')) && !fs.existsSync(path.join(dir, 'index.htm'))) {
+    warn('Thư mục không có index.html — trang chủ sẽ trả 404.');
+  }
+
+  fs.writeFileSync(SITE_ROOT_FILE, `${dir}\n`);
+  ok(`Đã trỏ website tới: ${dir}`);
+  info('Đang khởi động lại website...');
+  const result = await manager.restart({ stateDir: STATE_DIR, port: PORT });
+  ok(result.message);
+  info(`  Mở: http://127.0.0.1:${PORT}`);
+  if (PUBLIC_URL) info(`  Công khai: ${PUBLIC_URL}`);
+}
+
+async function cmdSite() {
+  const dir = currentRoot();
+  info(`  Thư mục đang phục vụ : ${dir}`);
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
+    warn("Thư mục này không còn tồn tại. Chạy 'dartc-website run <thư-mục>' để đổi.");
+  }
+
+  try {
+    const data = await siteInfo();
+    info(`  Server xác nhận      : ${data.root || '?'}`);
+    info(`  Uptime               : ${Math.round(Number(data.uptime) || 0)} giây`);
+  } catch {
+    warn('Website đang không chạy (không gọi được server).');
+  }
+}
+
+function renderStats(data, showUa) {
+  info(`  Đang xem        : ${Number(data.live) || 0}`);
+  info(`  Tổng lượt xem   : ${Number(data.views) || 0}`);
+  info(`  Khách khác nhau : ${Number(data.uniques) || 0}`);
+
+  const recent = Array.isArray(data.recent) ? data.recent : [];
+  if (!recent.length) {
+    info('');
+    info('  Chưa có lượt truy cập nào.');
+    return;
+  }
+
+  const hasIp = recent.some((row) => row.ip !== undefined);
+  info('');
+  info('  Gần đây:');
+  for (const row of recent) {
+    const time = new Date(Number(row.t) || 0).toLocaleTimeString('vi-VN', { hour12: false });
+    const p = String(row.path || '/').slice(0, 40);
+    const ua = String(row.ua || '?');
+    if (hasIp) {
+      info(`    ${time}  ${String(row.ip || '-').padEnd(15)} ${p.padEnd(40)} ${ua}`);
+    } else {
+      info(`    ${time}  ${p.padEnd(40)} ${ua}`);
+    }
+    if (showUa) {
+      const full = String(row.uaFull || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+      if (full) info(`        UA: ${full}`);
+    }
+  }
+}
+
+function parseVisitorArgs(args) {
+  const opts = { watch: false, json: false, ip: false, ua: false };
+  for (const arg of args) {
+    if (arg === '-w' || arg === '--watch') opts.watch = true;
+    else if (arg === '--json') opts.json = true;
+    else if (arg === '-i' || arg === '--ip') opts.ip = true;
+    else if (arg === '-u' || arg === '--ua') opts.ua = true;
+    else if (arg === '-h' || arg === '--help') {
+      info(`Dùng: dartc-website visitors [tùy chọn]
+
+  -w, --watch   tự cập nhật mỗi 2 giây
+      --json    xuất JSON thô
+  -i, --ip      hiện IP người truy cập (chỉ khi gọi trên máy chủ)
+  -u, --ua      hiện User-Agent đầy đủ
+  -h, --help    hiện trợ giúp`);
+      return null;
+    } else {
+      throw new Error(`Tham số không hợp lệ: ${arg}`);
+    }
+  }
+  return opts;
+}
+
+async function cmdVisitors(args) {
+  let opts;
+  try {
+    opts = parseVisitorArgs(args);
+  } catch (err) {
+    fail(err.message);
+    process.exitCode = 1;
+    return;
+  }
+  if (!opts) return;
+
+  if (opts.watch) {
+    const watchArgs = [WATCH_SCRIPT, '--port', String(PORT)];
+    if (opts.ip) watchArgs.push('--ip');
+    if (opts.ua) watchArgs.push('--ua');
+    const child = spawnSync(process.execPath, watchArgs, { stdio: 'inherit' });
+    process.exitCode = child.status || 0;
+    return;
+  }
+
+  const endpoint = opts.ip || opts.ua ? '/__dartc/visitors' : '/__dartc/stats';
+  let data;
+  try {
+    data = await requestJson(`http://127.0.0.1:${PORT}${endpoint}`, 5000);
+  } catch (err) {
+    if (err.statusCode === 403) {
+      fail('Chỉ xem được IP khi gọi trực tiếp trên máy chủ (không qua Cloudflare).');
+    } else {
+      fail('Không lấy được thống kê. Website có đang chạy?');
+      info('Thử: dartc-website status');
+    }
+    process.exitCode = 1;
+    return;
+  }
+
+  if (opts.json) {
+    info(JSON.stringify(data, null, 2));
+    return;
+  }
+
+  info('');
+  info(`  ${C.bold}dartc-website — người ra vào${C.reset}  ${new Date().toLocaleTimeString('vi-VN', { hour12: false })}`);
+  info('');
+  renderStats(data, opts.ua);
+  if (opts.ip) {
+    info(`\n  ${C.dim}IP lấy từ header Cloudflare, chỉ xem được trên máy chủ.${C.reset}`);
+  } else {
+    info(`\n  ${C.dim}Xem IP: dartc-website visitors --ip   ·   UA: dartc-website visitors --ua${C.reset}`);
+  }
+  info('');
+}
+
+function lanAddresses() {
+  const out = [];
+  const interfaces = os.networkInterfaces();
+  for (const [name, list] of Object.entries(interfaces)) {
+    for (const item of list || []) {
+      if (item.internal) continue;
+      if (item.family !== 'IPv4' && item.family !== 'IPv6') continue;
+      out.push({ iface: name, address: item.address, family: item.family });
+    }
+  }
+  return out;
+}
+
+async function publicIp(family) {
+  const url = family === 4 ? 'https://api.ipify.org' : 'https://api64.ipify.org';
+  try {
+    return trimSlash(await requestText(url, 6000));
+  } catch {
+    return '';
+  }
+}
+
+async function cmdCheck(args) {
+  let target = '';
+  let jsonOut = false;
+  for (const arg of args) {
+    if (arg === '--json') jsonOut = true;
+    else if (arg === '-h' || arg === '--help') {
+      info(`Dùng: dartc-website check [IP]
+
+  Không có IP : xem IP LAN, IPv4/IPv6 công khai của máy này
+  <IP>        : tra vị trí, nhà mạng/tổ chức, ASN, và User-Agent trong log
+
+  --json      xuất JSON
+  -h, --help  hiện trợ giúp`);
+      return;
+    } else if (arg.startsWith('-')) {
+      fail(`Tùy chọn không hợp lệ: ${arg}`);
+      process.exitCode = 1;
+      return;
+    } else {
+      target = arg;
+    }
+  }
+
+  if (!target) {
+    const data = {
+      hostname: os.hostname(),
+      lan: lanAddresses(),
+      public_ipv4: (await publicIp(4)) || null,
+      public_ipv6: (await publicIp(6)) || null,
+    };
+    if (jsonOut) {
+      info(JSON.stringify(data, null, 2));
+      return;
+    }
+    info('  Máy này');
+    info(`  Hostname        : ${data.hostname}`);
+    if (data.lan.length) {
+      for (const item of data.lan) {
+        info(`  IP LAN          : ${item.address.padEnd(20)} (${item.iface}, ${item.family})`);
+      }
+    } else {
+      info('  IP LAN          : (không có)');
+    }
+    info(`  IPv4 công khai  : ${data.public_ipv4 || '(không có)'}`);
+    info(`  IPv6 công khai  : ${data.public_ipv6 || '(không có)'}`);
+    info(`  Website         : ${PUBLIC_URL}`);
+    return;
+  }
+
+  if (!/^[0-9a-fA-F:.]{2,64}$/.test(target)) {
+    fail(`Không phải địa chỉ IP hợp lệ: ${target}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const fields =
+    'status,message,country,countryCode,regionName,city,isp,org,as,mobile,proxy,hosting,reverse,query';
+  const [geo, rdap, visitors, own4, own6] = await Promise.all([
+    requestJson(`http://ip-api.com/json/${encodeURIComponent(target)}?fields=${fields}`, 10000).catch(() => ({})),
+    requestJson(`https://rdap.org/ip/${encodeURIComponent(target)}`, 10000).catch(() => ({})),
+    requestJson(`http://127.0.0.1:${PORT}/__dartc/visitors`, 4000).catch(() => ({})),
+    publicIp(4),
+    publicIp(6),
+  ]);
+
+  const own = new Set([own4, own6].filter(Boolean));
+  const recent = Array.isArray(visitors.recent) ? visitors.recent : [];
+  const matches = recent.filter((row) => row.ip === target);
+  const data = {
+    ip: target,
+    status: geo.status || null,
+    city: geo.city || null,
+    region: geo.regionName || null,
+    country: geo.country || null,
+    country_code: geo.countryCode || null,
+    isp: geo.isp || null,
+    org: geo.org || null,
+    asn: geo.as || null,
+    reverse: geo.reverse || null,
+    mobile: geo.mobile,
+    proxy: geo.proxy,
+    hosting: geo.hosting,
+    range:
+      rdap.startAddress && rdap.endAddress ? `${rdap.startAddress} - ${rdap.endAddress}` : null,
+    range_name: rdap.name || null,
+    is_you: own.has(target),
+    visits: matches.map((row) => ({
+      t: row.t,
+      path: row.path,
+      ua: row.ua,
+      uaFull: row.uaFull,
+      ref: row.ref,
+      country: row.country,
+    })),
+  };
+
+  if (jsonOut) {
+    info(JSON.stringify(data, null, 2));
+    return;
+  }
+
+  if (geo.status !== 'success') {
+    info(`  IP               : ${target}`);
+    info(`  Không tra được thông tin: ${geo.message || 'lỗi mạng'}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const loc = [geo.city, geo.regionName, geo.country].filter(Boolean).join(', ');
+  info(`  IP               : ${target}`);
+  info(`  Vị trí           : ${loc || '?'}`);
+  info(`  Nhà mạng/tổ chức : ${geo.org || geo.isp || '?'}`);
+  info(`  ASN              : ${geo.as || '?'}`);
+  if (data.range) info(`  Dải IP           : ${data.range}  (${data.range_name || '?'})`);
+  info(`  Reverse DNS      : ${geo.reverse || '-'}`);
+  const flags = [];
+  for (const key of ['mobile', 'proxy', 'hosting']) {
+    if (geo[key] === true) flags.push(`${key}=yes`);
+  }
+  if (flags.length) info(`  Cờ              : ${flags.join(', ')}`);
+  if (data.is_you) info('  Ghi chú          : đây là IP công khai của máy bạn');
+
+  if (matches.length) {
+    info('');
+    info(`  Xuất hiện trong log (${matches.length} lượt):`);
+    for (const row of matches) {
+      const time = new Date(Number(row.t) || 0).toLocaleTimeString('vi-VN', { hour12: false });
+      info(`    ${time}  ${String(row.path || '/').slice(0, 40).padEnd(40)} ${row.ua || '?'}`);
+      const ua = String(row.uaFull || '').trim();
+      if (ua) info(`        UA: ${ua.slice(0, 160)}`);
+      if (row.ref) info(`        Ref: ${row.ref}`);
+    }
+  } else {
+    info('');
+    info('  Không có trong 20 lượt gần nhất.');
+  }
+}
+
+function cmdAdmin(args) {
+  const sub = args[0] || 'status';
+  if (sub === '-h' || sub === '--help' || sub === 'help') {
+    info(`Dùng: dartc-website admin [reset|on|off|status|log]
+
+  reset          tạo mật khẩu mới (in ra một lần)
+  on             bật trang /admin
+  off            tắt trang /admin
+  status         xem trạng thái
+  log            xem lệnh admin gần đây
+
+  Trang quản trị: ${PUBLIC_URL}/admin
+  Chỉ chạy được các lệnh trong allowlist, không có shell tự do.`);
+    return;
+  }
+
+  const valid = new Set(['reset', 'passwd', 'on', 'off', 'status', 'log']);
+  if (!valid.has(sub)) {
+    fail(`Lệnh admin không hợp lệ: ${sub}`);
+    info("Chạy 'dartc-website admin -h' để xem hướng dẫn.");
+    process.exitCode = 1;
+    return;
+  }
+
+  const result = spawnSync(process.execPath, [ADMIN_SCRIPT, sub], {
+    stdio: 'inherit',
+    env: Object.assign({}, process.env, { STATE_DIR, PUBLIC_URL }),
+  });
+  process.exitCode = typeof result.status === 'number' ? result.status : 1;
+}
+
+async function cmdLogs(args) {
+  let lines = 50;
+  let follow = true;
+  for (const arg of args) {
+    if (arg === '--no-follow') follow = false;
+    else if (/^\d+$/.test(arg)) lines = Math.max(10, Math.min(2000, Number(arg)));
+    else if (arg === '-h' || arg === '--help') {
+      info(`Dùng: dartc-website logs [số-dòng] [--no-follow]
+
+  số-dòng     số dòng log gần đây (mặc định 50)
+  --no-follow in log ra rồi thoát, không theo dõi tiếp`);
+      return;
+    }
+  }
+  await manager.logs({ stateDir: STATE_DIR, port: PORT }, lines, follow);
+}
+
+function cmdMan() {
+  const manFile = path.join(APP_DIR, 'man', 'dartc-website.1');
+  if (IS_WINDOWS || !manager.commandExists('man')) {
+    info(`Man page: ${manFile}`);
+    info(`Hướng dẫn đầy đủ: ${path.join(APP_DIR, 'README.md')}`);
+    return;
+  }
+  const result = spawnSync('man', [manFile], { stdio: 'inherit' });
+  if (result.status !== 0) {
+    info(`Không mở được man. Đọc trực tiếp: ${manFile}`);
+  }
+}
+
+function cmdHelp() {
+  info(`${C.bold}dartc-website ${VERSION}${C.reset} — điều khiển website tĩnh
+
+${C.bold}Cách dùng${C.reset}
+  dartc-website <lệnh> [tùy chọn]
+
+${C.bold}Chạy website${C.reset}
+  dartc-website run [thư-mục]   phục vụ thư mục HTML (mặc định: ./public)
+  dartc-website site            xem thư mục đang phục vụ
+  dartc-website start           bật website (và tunnel nếu đã cấu hình)
+  dartc-website stop            tắt
+  dartc-website restart         khởi động lại
+  dartc-website status          trạng thái dịch vụ
+  dartc-website logs [n]        xem log trực tiếp
+
+${C.bold}Người ra vào${C.reset}
+  dartc-website visitors        xem lượt xem, khách, đang xem
+  dartc-website visitors -w     tự cập nhật mỗi 2 giây
+  dartc-website visitors -i     hiện IP người truy cập (trên máy chủ)
+  dartc-website visitors -u     hiện User-Agent đầy đủ
+  dartc-website visitors --json xuất JSON
+
+${C.bold}Kiểm tra${C.reset}
+  dartc-website check           IP LAN + IPv4/IPv6 công khai của máy này
+  dartc-website check <IP>      tra IP ở đâu, của ai, UA trong log
+
+${C.bold}Quản trị${C.reset}
+  dartc-website admin reset     tạo mật khẩu trang /admin (in ra một lần)
+  dartc-website admin status    xem trạng thái trang quản trị
+  dartc-website admin on|off    bật/tắt trang /admin
+  dartc-website admin log       xem lệnh đã chạy trên trang admin
+
+${C.bold}Khác${C.reset}
+  dartc-website man              mở trang hướng dẫn
+  dartc-website -h, --help       hiện trợ giúp này
+  dartc-website -v, --version    hiện phiên bản
+
+Mặc định chỉ nghe trên 127.0.0.1, cổng ${PORT}.
+Đặt HOST=0.0.0.0 để mở trong mạng LAN.
+Website công khai (nếu dùng Cloudflare Tunnel): ${PUBLIC_URL}`);
+}
+
+/* ------------------------------------------------------------------ */
+/* Router                                                             */
+/* ------------------------------------------------------------------ */
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const command = argv[0] || 'help';
+  const args = argv.slice(1);
+
+  switch (command) {
+    case 'run':
+      await cmdRun(args);
+      break;
+
+    case 'site':
+      await cmdSite();
+      break;
+
+    case 'visitors':
+      await cmdVisitors(args);
+      break;
+
+    case 'check':
+      await cmdCheck(args);
+      break;
+
+    case 'admin':
+      cmdAdmin(args);
+      break;
+
+    case 'start': {
+      try {
+        const result = await manager.start({ stateDir: STATE_DIR, port: PORT });
+        ok(result.message);
+        info(`  Local: http://127.0.0.1:${PORT}`);
+        if (PUBLIC_URL) info(`  Public: ${PUBLIC_URL}`);
+      } catch (err) {
+        fail(err.message);
+        process.exitCode = 1;
+      }
+      break;
+    }
+
+    case 'stop': {
+      const result = await manager.stop({ stateDir: STATE_DIR, port: PORT });
+      ok(result.message);
+      break;
+    }
+
+    case 'restart': {
+      try {
+        const result = await manager.restart({ stateDir: STATE_DIR, port: PORT });
+        ok(result.message);
+        info(`  Local: http://127.0.0.1:${PORT}`);
+      } catch (err) {
+        fail(err.message);
+        process.exitCode = 1;
+      }
+      break;
+    }
+
+    case 'status': {
+      const state = await manager.status({ stateDir: STATE_DIR, port: PORT });
+      for (const line of manager.statusLines(state)) info(line);
+      break;
+    }
+
+    case 'logs':
+      await cmdLogs(args);
+      break;
+
+    case 'man':
+      cmdMan();
+      break;
+
+    case '-h':
+    case '--help':
+    case 'help':
+      cmdHelp();
+      break;
+
+    case '-v':
+    case '--version':
+    case 'version':
+      info(`dartc-website ${VERSION}`);
+      break;
+
+    default:
+      fail(`Lệnh không hợp lệ: ${command}`);
+      info("Chạy 'dartc-website -h' để xem hướng dẫn.");
+      process.exitCode = 1;
+  }
+}
+
+main().catch((err) => {
+  fail(err && err.message ? err.message : err);
+  process.exit(1);
+});

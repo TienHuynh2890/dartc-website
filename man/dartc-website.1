@@ -1,0 +1,210 @@
+.TH DARTC-WEBSITE 1 "2026-12-04" "dartc-website 2.0.0" "User Commands"
+.SH NAME
+dartc-website \- điều khiển website dartc-website và xem người ra vào
+.SH SYNOPSIS
+.B dartc-website
+.RI [ options ]
+.I command
+.RI [ arguments ]
+.SH DESCRIPTION
+.B dartc-website
+là công cụ dòng lệnh để điều khiển website
+.BR dartc-website
+trên Linux, macOS hoặc Windows: chọn thư mục HTML được phục vụ, bật/tắt dịch vụ
+và theo dõi người truy cập.
+.PP
+Web server tự chèn một badge nhỏ ở góc phải dưới của mọi trang HTML, hiển thị
+số người đang xem và tổng lượt xem. Số liệu cũng xem được trong terminal bằng
+.BR "dartc-website visitors" .
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+In trợ giúp và thoát.
+.TP
+.BR \-v ", " \-\-version
+In phiên bản của
+.B dartc-website
+và thoát.
+.SH COMMANDS
+.TP
+.B run \fR[\fIthư-mục\fR]
+Trỏ website sang thư mục chứa HTML. Không truyền thư mục thì quay lại website
+mặc định trong
+.IR public/ .
+Thư mục phải tồn tại và không được là thư mục hệ thống hoặc thư mục nhạy cảm.
+Sau khi đổi, website được khởi động lại.
+.TP
+.B site
+In thư mục đang phục vụ và xác nhận lại từ server.
+.TP
+.B visitors
+In số người đang xem, tổng lượt xem, số khách khác nhau và danh sách truy cập
+gần đây. Dữ liệu được lấy trực tiếp từ server qua HTTP.
+.TP
+.BI "visitors " \-i ", " \-\-ip
+Hiện thêm địa chỉ IP của từng lượt truy cập. IP được lấy từ header
+.B CF-Connecting-IP
+do Cloudflare gửi, nên là IP thật của người xem chứ không phải IP tunnel.
+Chỉ gọi được từ chính máy chủ; request đi qua tunnel bị từ chối.
+.TP
+.BI "visitors " \-w ", " \-\-watch
+Mở dashboard toàn màn hình, tự cập nhật mỗi 2 giây. Có màu, cột thẳng hàng và
+tự khôi phục màn hình khi thoát. Nhấn Ctrl+C để thoát.
+.TP
+.BI "visitors " \-\-json
+Xuất dữ liệu thô dạng JSON.
+.TP
+.BI "visitors " \-u ", " \-\-ua
+Hiện thêm User-Agent đầy đủ của từng lượt truy cập.
+.TP
+.B check \fR[\fIIP\fR]
+Không truyền IP: in IP LAN, IPv4 và IPv6 công khai của máy đang chạy lệnh.
+Có IP: tra vị trí, nhà mạng/tổ chức, ASN, dải IP (RDAP), reverse DNS và
+User-Agent của các lượt truy cập từ IP đó trong log gần đây.
+.TP
+.BI "check " \-\-json
+Xuất kết quả dạng JSON.
+.TP
+.B admin reset
+Tạo mật khẩu mới cho trang quản trị
+.IR /admin .
+Mật khẩu chỉ được in ra một lần; server chỉ lưu hash scrypt trong
+.IR admin.json .
+.TP
+.B admin on
+Bật trang
+.IR /admin .
+.TP
+.B admin off
+Tắt trang
+.IR /admin .
+.TP
+.B admin status
+Xem trạng thái trang quản trị.
+.TP
+.B admin log
+Xem các lệnh gần đây đã chạy trên trang quản trị.
+.TP
+.B start
+Bật website; nếu biến
+.B TUNNEL=1
+và đã cấu hình cloudflared thì bật cả Cloudflare Tunnel.
+.TP
+.B stop
+Dừng website và tunnel.
+.TP
+.B restart
+Khởi động lại.
+.TP
+.B status
+Xem trạng thái các dịch vụ, cổng và thư mục dữ liệu.
+.TP
+.BI "logs " [\fIsố-dòng\fR]
+Theo dõi log trực tiếp.
+.TP
+.B man
+Mở trang hướng dẫn này.
+.SH FILES
+.TP
+.I <thư-mục-dự-án>/.site-root
+Đường dẫn thư mục HTML đang được phục vụ.
+.TP
+.I /var/lib/dartc/visits.json
+hoặc
+.I <thư-mục-dự-án>/data/visits.json
+Số liệu người truy cập, được giữ qua các lần restart.
+.TP
+.I /var/lib/dartc/admin.json
+hoặc
+.I <thư-mục-dự-án>/data/admin.json
+Hash mật khẩu, session secret và trạng thái bật/tắt của trang quản trị.
+Quyền 0600 trên Unix.
+.TP
+.I /var/lib/dartc/admin-audit.log
+hoặc
+.I <thư-mục-dự-án>/data/admin-audit.log
+Nhật ký các lệnh đã chạy trên trang quản trị (JSON Lines).
+.TP
+.I <thư-mục-dự-án>/completions/dartc-website.bash
+Script hoàn tất lệnh cho bash (Linux/macOS).
+.TP
+.I <thư-mục-dự-án>/public/
+Website mặc định.
+.SH ENVIRONMENT
+.TP
+.B PORT
+Cổng nội bộ của web server. Mặc định 8080.
+.TP
+.B HOST
+Địa chỉ lắng nghe. Mặc định 127.0.0.1; đặt 0.0.0.0 để mở trong LAN.
+.TP
+.B STATE_DIR
+Thư mục lưu thống kê, mật khẩu admin, log và PID.
+.TP
+.B TUNNEL
+Đặt 1 để CLI tự chạy cloudflared cùng website.
+.TP
+.B CLOUDFLARED_CONFIG
+Đường dẫn file cấu hình cloudflared thay cho cloudflared/config.yml.
+.SH EXAMPLES
+.TP
+.B dartc-website run ~/myproject/portfolio
+Phục vụ thư mục portfolio tại https://dartc.site.
+.TP
+.B dartc-website run
+Quay lại website mặc định.
+.TP
+.B dartc-website visitors -i
+Xem người ra vào kèm địa chỉ IP.
+.TP
+.B dartc-website check
+Xem IP LAN và IP công khai của máy.
+.TP
+.B dartc-website check 49.213.78.16
+Tra IP thuộc về tổ chức nào, ở đâu, và ai đã truy cập.
+.TP
+.B dartc-website admin reset
+Đặt mật khẩu mới cho https://dartc.site/admin.
+.TP
+.B dartc-website visitors -w
+Theo dõi người ra vào theo thời gian thực.
+.TP
+.B dartc-website -h
+Xem trợ giúp.
+.SH NOTES
+Website công khai tại
+.BR https://dartc.site .
+Server chỉ lắng nghe trên
+.BR 127.0.0.1 ;
+Cloudflare Tunnel đưa ra Internet.
+.PP
+Endpoint
+.I /__dartc/stats
+dùng cho badge và không chứa IP. Endpoint
+.I /__dartc/visitors
+chỉ trả IP khi request đến trực tiếp từ máy chủ (không có header Cloudflare).
+.PP
+Lệnh
+.B check
+gửi IP cần tra tới
+.I ip-api.com
+và
+.I rdap.org
+để lấy vị trí và tổ chức sở hữu. Không tra được IP nội bộ (LAN).
+.PP
+Số liệu được lưu tối đa mỗi 15 giây một lần để hạn chế ghi thẻ SD.
+.PP
+Trang quản trị
+.I /admin
+đăng nhập bằng mật khẩu và chỉ chạy được các lệnh trong allowlist
+.BR ( status ", " site ", " visitors ", " check ", " logs ", " df ", " free ", " uptime ", " ip ", " net ", " ps ", " services ", " date ", " uname ", " whoami ", " audit ", " restart ).
+Không có shell tự do. Mọi lệnh đều được ghi vào
+.IR admin-audit.log .
+Sai mật khẩu 5 lần trong 10 phút sẽ bị tạm khoá 15 phút.
+.SH SEE ALSO
+.BR run.sh (1),
+.BR bash (1),
+.BR systemctl (1),
+.BR journalctl (1),
+.BR cloudflared (1),
+.BR node (1)

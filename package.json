@@ -1,0 +1,26 @@
+{
+  "name": "dartc-website",
+  "version": "2.0.0",
+  "description": "Web server tĩnh nhỏ gọn, có thống kê người truy cập và trang quản trị. Chạy trên Linux, macOS và Windows.",
+  "private": true,
+  "license": "UNLICENSED",
+  "bin": {
+    "dartc-website": "bin/dartc-website"
+  },
+  "engines": {
+    "node": ">=18.15"
+  },
+  "scripts": {
+    "start": "node bin/dartc-website start",
+    "stop": "node bin/dartc-website stop",
+    "restart": "node bin/dartc-website restart",
+    "status": "node bin/dartc-website status",
+    "logs": "node bin/dartc-website logs"
+  },
+  "keywords": [
+    "static-site",
+    "web-server",
+    "cloudflare-tunnel",
+    "raspberry-pi"
+  ]
+}

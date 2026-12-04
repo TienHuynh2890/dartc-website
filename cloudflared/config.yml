@@ -1,0 +1,9 @@
+tunnel: 7d4af964-0bb2-4ad0-9d38-3df414b8160b
+credentials-file: /home/dartc/.cloudflared/7d4af964-0bb2-4ad0-9d38-3df414b8160b.json
+
+ingress:
+  - hostname: dartc.site
+    service: http://127.0.0.1:8080
+  - hostname: www.dartc.site
+    service: http://127.0.0.1:8080
+  - service: http_status:404

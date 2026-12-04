@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dartc-website — Website cá nhân</title>
+  <meta name="description" content="dartc-website — một website nhỏ, chạy thật trên Raspberry Pi và công khai toàn cầu qua Cloudflare Tunnel.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%230b1020'/%3E%3Ctext x='50' y='68' font-family='monospace' font-size='52' font-weight='700' fill='%2364e6b0' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="glow glow-a" aria-hidden="true"></div>
+  <div class="glow glow-b" aria-hidden="true"></div>
+
+  <header class="nav">
+    <a class="brand" href="/">
+      <span class="brand-mark">D</span>
+      <span class="brand-text">dartc-website</span>
+    </a>
+    <nav aria-label="Điều hướng chính">
+      <a href="#gioi-thieu">Giới thiệu</a>
+      <a href="#ha-tang">Hạ tầng</a>
+      <a href="#lien-he">Liên hệ</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="badge" id="status-badge">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="status-text">Đang kiểm tra trạng thái…</span>
+      </p>
+
+      <h1>Xin chào, đây là <span class="accent">dartc-website</span>.</h1>
+      <p class="lead">
+        Một website nhỏ nhưng chạy thật: máy chủ đặt trên Raspberry Pi 3B tại nhà,
+        công khai toàn cầu qua Cloudflare Tunnel, không cần thuê VPS.
+      </p>
+
+      <div class="actions">
+        <a class="btn btn-primary" href="#gioi-thieu">Tìm hiểu thêm</a>
+        <a class="btn" href="https://dartc.site" rel="noopener">dartc.site</a>
+      </div>
+
+      <dl class="facts">
+        <div>
+          <dt>Máy chủ</dt>
+          <dd>Raspberry Pi 3B</dd>
+        </div>
+        <div>
+          <dt>Phục vụ</dt>
+          <dd>Node.js + Cloudflare</dd>
+        </div>
+        <div>
+          <dt>Chi phí</dt>
+          <dd>0đ / tháng</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section id="gioi-thieu" class="section">
+      <h2>Giới thiệu</h2>
+      <p>
+        Đây là trang chủ của dartc-website. Toàn bộ nội dung là file tĩnh trong thư mục
+        <code>public/</code>, được một web server Node.js nhỏ phục vụ trên Pi.
+        Trang không dùng cơ sở dữ liệu, không theo dõi người xem, và vẫn chạy
+        bình thường khi mất mạng nội bộ.
+      </p>
+      <p>
+        Muốn đổi nội dung? Chỉ cần sửa <code>public/index.html</code> hoặc
+        <code>public/style.css</code> rồi tải lại trang — không cần build.
+      </p>
+    </section>
+
+    <section id="ha-tang" class="section">
+      <h2>Hạ tầng</h2>
+      <div class="cards">
+        <article class="card">
+          <h3>Raspberry Pi 3B</h3>
+          <p>Máy chủ thật, chạy 24/7 tại nhà. Tiết kiệm điện, không cần phòng máy.</p>
+        </article>
+        <article class="card">
+          <h3>Cloudflare Tunnel</h3>
+          <p>Không mở cổng router, không lộ IP nhà. TLS và chống DDoS do Cloudflare lo.</p>
+        </article>
+        <article class="card">
+          <h3>systemd</h3>
+          <p>Website và tunnel tự khởi động lại khi Pi reboot hoặc tiến trình gặp lỗi.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="lien-he" class="section">
+      <h2>Liên hệ</h2>
+      <p>
+        Website: <a href="https://dartc.site">dartc.site</a><br>
+        Mã nguồn và cấu hình nằm trên chính Raspberry Pi.
+      </p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>© <span id="year">2026</span> dartc-website · Chạy trên Raspberry Pi 3B · <span id="clock">--:--</span></p>
+  </footer>
+
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    function tick() {
+      document.getElementById('clock').textContent =
+        new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+    }
+    tick();
+    setInterval(tick, 30000);
+
+    fetch('/healthz', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('bad status'))))
+      .then((data) => {
+        const badge = document.getElementById('status-badge');
+        badge.classList.add('online');
+        document.getElementById('status-text').textContent =
+          'Trực tuyến · uptime ' + Math.floor(data.uptime / 60) + ' phút';
+      })
+      .catch(() => {
+        document.getElementById('status-text').textContent = 'Không kiểm tra được trạng thái';
+      });
+  </script>
+</body>
+</html>

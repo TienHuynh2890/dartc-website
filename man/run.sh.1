@@ -1,0 +1,106 @@
+.TH RUN.SH 1 "2026-12-03" "dartc-website" "User Commands"
+.SH NAME
+run.sh, dartc-website \- khởi động website dartc-website
+.SH SYNOPSIS
+.B ./run.sh
+.RI [ command ]
+.SH DESCRIPTION
+.B run.sh
+là wrapper tiện dụng cho lệnh
+.BR dartc-website (1)
+trên Linux và macOS. Toàn bộ logic nằm trong
+.IR bin/dartc-website ;
+trên Windows dùng
+.I dartc-website.cmd
+hoặc gọi trực tiếp
+.BR node (1).
+.PP
+Khi chạy không kèm lệnh, wrapper tương đương
+.BR "dartc-website start" .
+Các lệnh
+.BR stop ", " restart ", " status ", " logs ", " man
+được chuyển nguyên cho CLI.
+.SH COMMANDS
+.TP
+.B start
+Khởi động website và Cloudflare Tunnel. Đây là hành vi mặc định khi không
+truyền lệnh.
+.TP
+.B stop
+Dừng cả website và tunnel.
+.TP
+.B restart
+Dừng rồi khởi động lại.
+.TP
+.B status
+In trạng thái các dịch vụ và kiểm tra endpoint
+.BR /healthz .
+.TP
+.B logs
+Theo dõi log trực tiếp bằng
+.BR journalctl (1)
+hoặc đọc file log khi chạy nền không systemd. Nhấn Ctrl+C để thoát.
+.TP
+.B man
+Mở trang hướng dẫn này.
+.TP
+.BR \-h ", " \-\-help ", " help
+In tóm tắt cách dùng ra màn hình.
+.SH ENVIRONMENT
+.TP
+.B PORT
+Cổng nội bộ mà web server lắng nghe. Mặc định là 8080. Giá trị này phải khớp
+với cấu hình trong
+.IR cloudflared/config.yml .
+.SH FILES
+.TP
+.I <thư-mục-dự-án>/server.js
+Web server tĩnh.
+.TP
+.I <thư-mục-dự-án>/public/
+Nội dung website. Sửa file ở đây rồi tải lại trang, không cần restart.
+.TP
+.I <thư-mục-dự-án>/cloudflared/config.yml
+Cấu hình tunnel và tên miền.
+.TP
+.I /etc/systemd/system/dartc-website.service
+Unit chạy web server (nếu dùng systemd).
+.TP
+.I /etc/systemd/system/dartc-tunnel.service
+Unit chạy Cloudflare Tunnel (nếu dùng systemd).
+.SH EXIT STATUS
+.TP
+.B 0
+Thành công.
+.TP
+.B 1
+Không khởi động được web server hoặc tunnel, hoặc lệnh không hợp lệ.
+.SH EXAMPLES
+.TP
+.B ./run.sh
+Khởi động website và tunnel.
+.TP
+.B ./run.sh status
+Xem website có đang chạy không.
+.TP
+.B ./run.sh logs
+Xem log trực tiếp.
+.TP
+.B ./run.sh restart
+Khởi động lại sau khi sửa cấu hình.
+.SH NOTES
+Website công khai tại
+.BR https://dartc.site .
+Server chỉ lắng nghe trên
+.BR 127.0.0.1 ,
+nên không mở cổng ra mạng LAN hay router.
+.PP
+Nếu dùng systemd và đã
+.BR enable
+unit, website tự chạy lại sau khi khởi động máy.
+.SH SEE ALSO
+.BR dartc-website (1),
+.BR systemctl (1),
+.BR journalctl (1),
+.BR cloudflared (1),
+.BR node (1)

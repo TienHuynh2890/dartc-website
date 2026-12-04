@@ -1,0 +1,18 @@
+# Dữ liệu chạy (thống kê, mật khẩu admin, log, PID)
+data/
+
+# Cấu hình máy cục bộ: thư mục HTML đang chọn
+.site-root
+
+# Node.js
+node_modules/
+npm-debug.log*
+
+# Python cũ (nếu còn sót)
+__pycache__/
+*.pyc
+
+# Hệ điều hành
+.DS_Store
+Thumbs.db
+desktop.ini

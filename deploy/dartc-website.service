@@ -1,0 +1,29 @@
+[Unit]
+Description=dartc-website (Node.js static server)
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=dartc
+Group=dartc
+WorkingDirectory=/home/dartc/myproject/dartc-website
+ExecStart=/usr/bin/node /home/dartc/myproject/dartc-website/server.js
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
+Environment=STATE_DIR=/var/lib/dartc
+StateDirectory=dartc
+StateDirectoryMode=0750
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

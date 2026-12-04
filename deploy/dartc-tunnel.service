@@ -1,0 +1,17 @@
+[Unit]
+Description=Cloudflare Tunnel for dartc-website (dartc.site)
+After=network-online.target dartc-website.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dartc
+Group=dartc
+ExecStart=/usr/local/bin/cloudflared tunnel --config /home/dartc/myproject/dartc-website/cloudflared/config.yml run
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
