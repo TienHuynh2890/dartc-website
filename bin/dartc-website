@@ -34,6 +34,16 @@ const WATCH_SCRIPT = path.join(APP_DIR, 'lib', 'watch.js');
 const ADMIN_SCRIPT = path.join(APP_DIR, 'lib', 'admin-pass.js');
 const IS_WINDOWS = process.platform === 'win32';
 
+// Khi đầu ra bị đóng sớm (ví dụ `... | head`), thoát êm thay vì EPIPE.
+process.stdout.on('error', (err) => {
+  if (err && err.code === 'EPIPE') process.exit(0);
+  throw err;
+});
+process.stderr.on('error', (err) => {
+  if (err && err.code === 'EPIPE') process.exit(0);
+  throw err;
+});
+
 const COLOR = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
 const C = {
   reset: COLOR ? '\x1b[0m' : '',
