@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dartc — 6 Node ESP32-C3</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Space+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .nodes { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:16px; margin-top:18px; }
+    .node { background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); border-radius:16px; padding:16px; }
+    .node h3 { margin:0 0 6px; font-size:18px; }
+    .muted { color:#aeb7c7; font-size:13px; }
+    .pill { display:inline-block; padding:3px 9px; border-radius:999px; font-size:12px; margin-right:6px; background:rgba(255,255,255,.08); }
+    .pill.on { background:rgba(100,230,176,.18); color:#9ff0cb; }
+    .pill.off { background:rgba(255,255,255,.06); color:#c8ced8; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .btn-sm { padding:8px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.06); color:#fff; cursor:pointer; }
+    pre { white-space:pre-wrap; word-break:break-word; font-size:12px; color:#d7deea; background:rgba(0,0,0,.2); padding:10px; border-radius:10px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/">dartc</a>
+    <button class="menu-toggle" aria-label="Mở menu" aria-expanded="false" aria-controls="site-nav">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="site-nav" class="nav">
+      <a href="/">Trang chủ</a>
+      <a href="/esp32.html">ESP32</a>
+      <a href="/wifi.html">ESP32 WiFi</a>
+      <a class="active" href="/nodes.html">6 Node</a>
+      <a href="/kicad.html">KiCad</a>
+      <a href="/3d.html">3D</a>
+      <a href="/donate.html">Donate</a>
+      <a href="/contact.html">Liên hệ</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <p class="eyebrow">Khai Nhan / 6 Node</p>
+    <h1>6 Node ESP32-C3</h1>
+    <p class="lead">Mỗi node là một ESP32-C3 gửi trạng thái lên server qua WiFi. Trang này đọc từ <code>/__dartc/wifi/devices</code>.</p>
+    <div class="row">
+      <button class="btn-sm" id="refresh">Làm mới</button>
+      <span class="muted" id="status">Đang tải...</span>
+    </div>
+    <div id="nodes" class="nodes"></div>
+  </main>
+
+  <script>
+    const planned = [
+      { id: 'node1-pir', name: 'Node 1 — PIR', pins: 'GPIO4 PIR_AMS312', controls: [] },
+      { id: 'node2-relay-lux-pir', name: 'Node 2 — Relay + BH1750 + PIR', pins: 'GPIO4 RELAY, GPIO3 PIR, GPIO2 SDA, GPIO1 SCL', controls: ['relay'] },
+      { id: 'node3-reed-pir', name: 'Node 3 — REED + PIR', pins: 'GPIO4 REED, GPIO3 PIR', controls: [] },
+      { id: 'node4-mq11', name: 'Node 4 — MQ-11', pins: 'GPIO4 D0, GPIO3 A0', controls: [] },
+      { id: 'node5-lm393-mosfet', name: 'Node 5 — LM393 + IRF520', pins: 'GPIO4 AO, GPIO3 D0, GPIO2 MOSFET', controls: ['mosfet'] },
+      { id: 'node6-relay-ir', name: 'Node 6 — Relay + IR LED', pins: 'GPIO4 RELAY, GPIO3 IR_LED', controls: ['relay','ir'] },
+      { id: 'node7-c6-rgb', name: 'Node 7 — ESP32-C6 RGB', pins: 'ESP32-C6 onboard RGB GPIO8', controls: ['led','rgb'] },
+    ];
+    const $ = (id) => document.getElementById(id);
+
+    async function api(path, body) {
+      const r = await fetch(path, { method: body?'POST':'GET', headers: body?{'Content-Type':'application/json'}:{}, body: body?JSON.stringify(body):undefined });
+      return r.json();
+    }
+
+    function pill(label, on) {
+      return `<span class="pill ${on?'on':'off'}">${label}: ${on?'ON':'OFF'}</span>`;
+    }
+
+    function renderState(state) {
+      if (!state || typeof state !== 'object') return '<span class="muted">chưa có state</span>';
+      return Object.entries(state).map(([k,v]) => {
+        if (typeof v === 'boolean') return pill(k, v);
+        return `<span class="pill">${k}: ${v}</span>`;
+      }).join(' ');
+    }
+
+    async function send(id, command) {
+      $('status').textContent = 'Đang gửi lệnh...';
+      const r = await api('/__dartc/wifi/command', { id, command });
+      $('status').textContent = r.ok ? `Đã gửi ${command.cmd}` : ('Lỗi: ' + (r.error || 'unknown'));
+      setTimeout(load, 800);
+    }
+
+    function card(p, dev) {
+      const online = dev && dev.online;
+      const el = document.createElement('div');
+      el.className = 'node';
+      el.innerHTML = `
+        <h3>${p.name}</h3>
+        <div class="muted">${p.id} · ${p.pins}</div>
+        <div style="margin-top:8px">${online ? '<span class="pill on">online</span>' : '<span class="pill off">offline</span>'}
+          <span class="pill">RSSI ${dev ? dev.rssi : '—'} dBm</span>
+          <span class="pill">IP ${dev && dev.ip ? dev.ip : '—'}</span>
+        </div>
+        <div style="margin-top:10px">${renderState(dev && dev.state)}</div>
+        <div class="row" id="ctl-${p.id}"></div>
+        <details style="margin-top:10px"><summary class="muted">raw</summary><pre>${JSON.stringify(dev || {planned:true}, null, 2)}</pre></details>
+      `;
+      const ctl = el.querySelector('#ctl-' + CSS.escape(p.id));
+      const add = (label, cmd) => { const b=document.createElement('button'); b.className='btn-sm'; b.textContent=label; b.onclick=()=>send(p.id,cmd); ctl.appendChild(b); };
+      if (p.controls.includes('relay')) { add('Relay ON', {cmd:'relay',on:true}); add('Relay OFF', {cmd:'relay',on:false}); }
+      if (p.controls.includes('mosfet')) { add('MOSFET ON', {cmd:'relay',on:true}); add('MOSFET OFF', {cmd:'relay',on:false}); }
+      if (p.controls.includes('ir')) { add('IR ON', {cmd:'led',on:true}); add('IR OFF', {cmd:'led',on:false}); }
+      if (p.controls.includes('led')) { add('LED ON', {cmd:'led',on:true}); add('LED OFF', {cmd:'led',on:false}); }
+      if (p.controls.includes('rgb')) { add('RGB đỏ', {cmd:'rgb',r:64,g:0,b:0}); add('RGB xanh lá', {cmd:'rgb',r:0,g:64,b:0}); add('RGB xanh dương', {cmd:'rgb',r:0,g:0,b:64}); add('RGB trắng', {cmd:'rgb',r:40,g:40,b:40}); }
+      if (p.controls.length) add('Ping', {cmd:'ping'});
+      return el;
+    }
+
+    async function load() {
+      try {
+        const r = await api('/__dartc/wifi/devices');
+        const byId = new Map((r.devices || []).map(d => [d.id, d]));
+        const box = $('nodes'); box.textContent = '';
+        planned.forEach(p => box.appendChild(card(p, byId.get(p.id))));
+        const on = planned.filter(p => byId.get(p.id) && byId.get(p.id).online).length;
+        $('status').textContent = `${on}/${planned.length} node online · cập nhật ${new Date().toLocaleTimeString('vi-VN')}`;
+      } catch (e) {
+        $('status').textContent = 'Lỗi tải: ' + e.message;
+      }
+    }
+    $('refresh').onclick = load;
+    load();
+    setInterval(load, 3000);
+  </script>
+  <script src="/menu.js" defer></script>
+</body>
+</html>

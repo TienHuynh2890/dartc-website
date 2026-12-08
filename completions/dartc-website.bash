@@ -30,7 +30,7 @@ _dartc_website_complete() {
       ;;
     admin)
       if [[ "$COMP_CWORD" -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "reset on off status log -h --help" -- "$cur") )
+        COMPREPLY=( $(compgen -W "reset on off status log trust-usb unlock -h --help" -- "$cur") )
       else
         COMPREPLY=( $(compgen -W "-h --help" -- "$cur") )
       fi

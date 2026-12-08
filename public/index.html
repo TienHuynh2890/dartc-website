@@ -20,82 +20,103 @@
     <nav aria-label="Điều hướng chính">
       <a href="#gioi-thieu">Giới thiệu</a>
       <a href="#ha-tang">Hạ tầng</a>
+      <a href="/esp32.html">ESP32-C6</a>
+      <a href="/wifi.html">ESP32-C6 WiFi</a>
+      <a href="/nodes.html">6 Node</a>
       <a href="#lien-he">Liên hệ</a>
     </nav>
   </header>
 
   <main>
-    <section class="hero">
-      <p class="badge" id="status-badge">
-        <span class="dot" aria-hidden="true"></span>
-        <span id="status-text">Đang kiểm tra trạng thái…</span>
-      </p>
-
-      <h1>Xin chào, đây là <span class="accent">dartc-website</span>.</h1>
-      <p class="lead">
-        Một website nhỏ nhưng chạy thật: máy chủ đặt trên Raspberry Pi 3B tại nhà,
-        công khai toàn cầu qua Cloudflare Tunnel, không cần thuê VPS.
-      </p>
-
-      <div class="actions">
-        <a class="btn btn-primary" href="#gioi-thieu">Tìm hiểu thêm</a>
-        <a class="btn" href="https://dartc.site" rel="noopener">dartc.site</a>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="eyebrow-mark">[ DARTC / 01 ]</span> PERSONAL NETWORK // VIETNAM</p>
+        <p class="badge" id="status-badge">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="status-text">Đang kết nối tới máy chủ…</span>
+        </p>
+        <h1 id="hero-title">Một góc nhỏ<br>trên <span class="accent">mạng lớn.</span></h1>
+        <p class="lead">
+          Một chiếc Pi ở nhà phát tín hiệu ra thế giới. Đường truyền hiện lên từng ký tự,
+          từng nhịp sáng — một góc mạng nhỏ được DARTC tự tay dựng nên.
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href="#he-thong">Khám phá hệ thống <span aria-hidden="true">↘</span></a>
+          <a class="btn" href="https://dartc.site" rel="noopener">Mở dartc.site <span aria-hidden="true">↗</span></a>
+        </div>
       </div>
 
-      <dl class="facts">
-        <div>
-          <dt>Máy chủ</dt>
-          <dd>Raspberry Pi 3B</dd>
+      <aside class="ascii-console" aria-label="Minh hoạ mạng DARTC bằng ký tự ASCII">
+        <div class="console-bar"><span class="console-lights"><i></i><i></i><i></i></span><span>LIVE_FEED.TXT</span><span class="console-lock">● SECURE</span></div>
+        <pre class="ascii-art" id="ascii-art" aria-label="Tranh ASCII động: tín hiệu truyền từ Raspberry Pi tới Internet" role="img"></pre>
+        <div class="console-readout">
+          <span><b>NODE_01</b> / RASPBERRY PI 3B</span>
+          <span class="readout-live"><i></i> SIGNAL ACTIVE</span>
         </div>
-        <div>
-          <dt>Phục vụ</dt>
-          <dd>Node.js + Cloudflare</dd>
-        </div>
-        <div>
-          <dt>Chi phí</dt>
-          <dd>0đ / tháng</dd>
-        </div>
+        <div class="ascii-rain" aria-hidden="true">01000100<br>10110100<br>01100001<br>11010010<br>01010100<br>00110011</div>
+        <span class="console-coordinate" aria-hidden="true">10°46' N / 106°40' E</span>
+      <span class="console-frame" id="ascii-frame" aria-hidden="true">FRAME 0000</span>
+      </aside>
+
+      <dl class="facts" aria-label="Thông tin hệ thống">
+        <div><dt>NODE</dt><dd>Raspberry Pi 3B</dd></div>
+        <div><dt>ROUTE</dt><dd>Cloudflare Tunnel</dd></div>
+        <div><dt>UPTIME</dt><dd>24/7 · 0đ/tháng</dd></div>
       </dl>
+      <span class="hero-index" aria-hidden="true">SCROLL TO EXPLORE <b>↓</b></span>
     </section>
 
-    <section id="gioi-thieu" class="section">
-      <h2>Giới thiệu</h2>
+    <section id="gioi-thieu" class="section about-section">
+      <div class="section-tag">01 — ORIGIN</div>
+      <div class="section-heading">
+        <h2>Nhỏ ở nhà.<br><span class="muted-title">Rộng ngoài kia.</span></h2>
+        <div class="ascii-stamp" aria-hidden="true">[ D ]<br>//_//</div>
+      </div>
       <p>
-        Đây là trang chủ của dartc-website. Toàn bộ nội dung là file tĩnh trong thư mục
-        <code>public/</code>, được một web server Node.js nhỏ phục vụ trên Pi.
-        Trang không dùng cơ sở dữ liệu, không theo dõi người xem, và vẫn chạy
-        bình thường khi mất mạng nội bộ.
+        dartc-website chạy trên Raspberry Pi 3B tại nhà và được đưa ra Internet qua Cloudflare Tunnel.
+        Một dự án cá nhân gọn nhẹ, tự quản lý từ phần cứng đến từng dòng giao diện.
       </p>
-      <p>
-        Muốn đổi nội dung? Chỉ cần sửa <code>public/index.html</code> hoặc
-        <code>public/style.css</code> rồi tải lại trang — không cần build.
-      </p>
+      <p>Trang tĩnh, server Node.js, không cơ sở dữ liệu và không theo dõi người truy cập.</p>
     </section>
 
-    <section id="ha-tang" class="section">
-      <h2>Hạ tầng</h2>
+    <section id="he-thong" class="section system-section">
+      <div class="section-tag">02 — SYSTEM MAP</div>
+      <h2>Những mảnh ghép <span class="accent">đang chạy.</span></h2>
       <div class="cards">
         <article class="card">
-          <h3>Raspberry Pi 3B</h3>
-          <p>Máy chủ thật, chạy 24/7 tại nhà. Tiết kiệm điện, không cần phòng máy.</p>
+          <span class="card-index">// 01</span>
+          <h3>Nhà là data center.</h3>
+          <p>Raspberry Pi 3B chạy âm thầm 24/7, giữ toàn bộ website ngay tại nhà.</p>
         </article>
         <article class="card">
-          <h3>Cloudflare Tunnel</h3>
-          <p>Không mở cổng router, không lộ IP nhà. TLS và chống DDoS do Cloudflare lo.</p>
+          <span class="card-index">// 02</span>
+          <h3>Đường hầm xuyên mạng.</h3>
+          <p>Cloudflare Tunnel đưa website ra ngoài mà không cần mở cổng router.</p>
         </article>
         <article class="card">
-          <h3>systemd</h3>
-          <p>Website và tunnel tự khởi động lại khi Pi reboot hoặc tiến trình gặp lỗi.</p>
+          <span class="card-index">// 03</span>
+          <h3>Tín hiệu từ ESP32-C6.</h3>
+          <p>Serial realtime, LED RGB và bảng điều khiển riêng. <a href="/esp32.html">Truy cập console →</a></p>
+        </article>
+        <article class="card">
+          <span class="card-index">// 04</span>
+          <h3>ESP32-C6 qua WiFi.</h3>
+          <p>Không cần USB: board tự báo về và nhận lệnh qua WiFi. <a href="/wifi.html">Mở bảng điều khiển →</a></p>
+        </article>
+        <article class="card">
+          <span class="card-index">// 05</span>
+          <h3>6 Node ESP32-C3.</h3>
+          <p>Cảm biến/relay của 6 node test (PIR, BH1750, REED, MQ-11, LM393, IR). <a href="/nodes.html">Mở 6 Node →</a></p>
         </article>
       </div>
     </section>
 
-    <section id="lien-he" class="section">
-      <h2>Liên hệ</h2>
-      <p>
-        Website: <a href="https://dartc.site">dartc.site</a><br>
-        Mã nguồn và cấu hình nằm trên chính Raspberry Pi.
-      </p>
+    <section id="lien-he" class="section contact-section">
+      <div class="section-tag">03 — OPEN CHANNEL</div>
+      <h2>Gửi tín hiệu.</h2>
+      <p>Muốn ghé thăm? Kết nối tới địa chỉ của DARTC.</p>
+      <a class="contact-link" href="https://dartc.site">DARTC.SITE <span>↗</span></a>
+      <pre class="contact-ascii" aria-hidden="true">\______________________________//</pre>
     </section>
   </main>
 
@@ -105,6 +126,88 @@
 
   <script>
     document.getElementById('year').textContent = new Date().getFullYear();
+
+    // Render a tiny animated ASCII network scene. Every frame is drawn with
+    // text characters so the illustration stays crisp at any display scale.
+    (() => {
+      const screen = document.getElementById('ascii-art');
+      const frameLabel = document.getElementById('ascii-frame');
+      if (!screen) return;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const cols = 72;
+      const rows = 25;
+      const chars = Array.from({ length: rows }, () => Array(cols).fill(' '));
+      const colors = Array.from({ length: rows }, () => Array(cols).fill('base'));
+      const put = (x, y, value, color = 'base') => {
+        if (y < 0 || y >= rows) return;
+        [...value].forEach((char, i) => {
+          const px = x + i;
+          if (px >= 0 && px < cols) { chars[y][px] = char; colors[y][px] = color; }
+        });
+      };
+      const box = (x, y, w, h, title, color = 'cyan') => {
+        put(x, y, '+' + '-'.repeat(w - 2) + '+', color);
+        for (let dy = 1; dy < h - 1; dy++) put(x, y + dy, '|', color);
+        for (let dy = 1; dy < h - 1; dy++) put(x + w - 1, y + dy, '|', color);
+        put(x, y + h - 1, '+' + '-'.repeat(w - 2) + '+', color);
+        put(x + Math.max(1, Math.floor((w - title.length) / 2)), y + 1, title, 'bright');
+      };
+      const render = (time) => {
+        for (let y = 0; y < rows; y++) { chars[y].fill(' '); colors[y].fill('base'); }
+        const tick = Math.floor(time / 80);
+        put(2, 1, 'D A R T C    /    P E R S O N A L   N E T W O R K', 'pink');
+        put(2, 3, 'SIGNAL PATH  //  HOME NODE  ->  GLOBAL NET', 'dim');
+        // Star field with slow twinkle.
+        for (let i = 0; i < 35; i++) {
+          const x = (i * 29 + Math.floor(time / (90 + (i % 4) * 30))) % cols;
+          const y = 5 + (i * 13) % 16;
+          if ((tick + i) % 4 !== 0) put(x, y, i % 5 === 0 ? '+' : '.', 'dim');
+        }
+        box(2, 9, 15, 7, 'PI / HOME', 'cyan');
+        put(5, 12, '[ D ]', 'bright');
+        put(4, 14, 'NODE_01', 'dim');
+        box(28, 7, 18, 11, 'TUNNEL', 'pink');
+        put(32, 11, '.------.', 'pink');
+        put(31, 12, '/  ____  \\\\', 'pink');
+        put(31, 13, '| /    \\\\ |', 'pink');
+        put(31, 14, '| \\\\____/ |', 'pink');
+        put(32, 15, '\\\\------/', 'pink');
+        box(56, 9, 14, 7, 'INTERNET', 'cyan');
+        put(60, 12, '(@ @)', 'bright');
+        put(60, 13, ' .---. ', 'dim');
+        // Dotted link and a bright packet that travels through the tunnel.
+        for (let x = 18; x < 28; x++) put(x, 12, x % 2 ? '.' : '-', 'dim');
+        for (let x = 47; x < 56; x++) put(x, 12, x % 2 ? '.' : '-', 'dim');
+        const packet = Math.floor((time / 42) % 38);
+        const px = 18 + packet;
+        put(px, 12, packet % 3 === 0 ? '@' : '*', 'bright');
+        put(20, 20, ' <  ENCRYPTED  /  TLS  /  CLOUDFLARE TUNNEL  > ', 'dim');
+        put(26, 23, '///  DARTC.SITE  ///', 'pink');
+        const html = chars.map((row, y) => {
+          let out = ''; let active = null;
+          row.forEach((char, x) => {
+            const color = colors[y][x];
+            if (color !== active) {
+              if (active && active !== 'base') out += '</span>';
+              if (color !== 'base') out += '<span class="ascii-' + color + '">';
+              active = color;
+            }
+            out += char === '&' ? '&amp;' : char === '<' ? '&lt;' : char === '>' ? '&gt;' : char;
+          });
+          if (active && active !== 'base') out += '</span>';
+          return out;
+        }).join('\n');
+        screen.innerHTML = html;
+        if (frameLabel) frameLabel.textContent = 'FRAME ' + String(tick).padStart(4, '0');
+      };
+      let last = 0;
+      const animate = (now) => {
+        if (now - last > 100) { render(now); last = now; }
+        if (!reducedMotion) requestAnimationFrame(animate);
+      };
+      render(0);
+      if (!reducedMotion) requestAnimationFrame(animate);
+    })();
 
     function tick() {
       document.getElementById('clock').textContent =

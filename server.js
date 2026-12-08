@@ -18,6 +18,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { defaultStateDir } = require('./lib/config');
 const { createAdmin } = require('./lib/admin');
+const { createEsp32 } = require('./lib/esp32');
+const { createEsp32Wifi } = require('./lib/esp32-wifi');
 
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 8080);
@@ -105,6 +107,24 @@ const admin = createAdmin({
     }
     setTimeout(() => process.exit(1), 900);
   },
+});
+
+/* ------------------------------------------------------------------ */
+/* ESP32-C6 serial bridge                                              */
+/* ------------------------------------------------------------------ */
+
+const esp32 = createEsp32({
+  appDir: APP_DIR,
+  stateDir: STATE_DIR,
+  sketchDir: path.join(APP_DIR, 'esp32', 'dartc_rgb'),
+});
+
+/* ------------------------------------------------------------------ */
+/* ESP32-C3 qua WiFi (không cần USB)                                   */
+/* ------------------------------------------------------------------ */
+
+const esp32wifi = createEsp32Wifi({
+  stateDir: STATE_DIR,
 });
 
 /* ------------------------------------------------------------------ */
@@ -548,8 +568,10 @@ async function sendFile(req, res, filePath, stat) {
 
 const server = http.createServer((req, res) => {
   let pathname;
+  let urlObj;
   try {
-    pathname = new URL(req.url, 'http://localhost').pathname;
+    urlObj = new URL(req.url, 'http://localhost');
+    pathname = urlObj.pathname;
   } catch {
     return sendNotFound(res, req.method);
   }
@@ -564,6 +586,196 @@ const server = http.createServer((req, res) => {
       res.end('500 — Lỗi trang quản trị.\n');
     });
     return;
+  }
+
+  /* --- ESP32 qua WiFi (không cần USB) --- */
+  if (pathname.startsWith('/__dartc/wifi/')) {
+    const readBody = () => new Promise((resolve, reject) => {
+      let buf = '';
+      req.on('data', (c) => { buf += c; if (buf.length > 1e6) { req.destroy(); reject(new Error('body too large')); } });
+      req.on('end', () => resolve(buf));
+      req.on('error', reject);
+    });
+    const jsonBody = () => readBody().then((raw) => {
+      try { return raw ? JSON.parse(raw) : {}; } catch { return {}; }
+    });
+    const deny = () => sendJson(res, 401, { ok: false, error: 'token không đúng' });
+    const denyUi = () => sendJson(res, 401, { ok: false, error: 'mã điều khiển không đúng' });
+    const needUi = () => esp32wifi.checkUi(req, urlObj);
+
+    /* Thiết bị -> server */
+    if (pathname === '/__dartc/wifi/beat') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'POST only' });
+      if (!esp32wifi.checkToken(req, urlObj)) return deny();
+      return jsonBody().then((b) => {
+        const d = esp32wifi.upsert(b.id, {
+          firmware: b.firmware,
+          version: b.version,
+          chip: b.chip,
+          ip: b.ip,
+          mac: b.mac,
+          rssi: b.rssi,
+          heap: b.heap,
+          uptime: b.uptime,
+          state: b.state,
+        });
+        sendJson(res, 200, { ok: true, serverTime: Date.now(), offlineMs: esp32wifi.offlineMs, id: d.id });
+      }).catch((e) => sendJson(res, 400, { ok: false, error: e.message }));
+    }
+
+    if (pathname === '/__dartc/wifi/stream') {
+      if (req.method !== 'GET' && req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'GET/POST only' });
+      if (!esp32wifi.checkToken(req, urlObj)) return deny();
+      const handle = (body = {}) => {
+        const id = String(body.id || urlObj.searchParams.get('id') || '');
+        const d = esp32wifi.upsert(id, {
+          firmware: body.firmware || urlObj.searchParams.get('firmware') || undefined,
+          version: body.version,
+          chip: body.chip,
+          ip: body.ip,
+          mac: body.mac,
+          rssi: body.rssi,
+          heap: body.heap,
+          uptime: body.uptime,
+          state: body.state,
+        });
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          'Connection': 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        });
+        res.write(`: ok ${Date.now()}\n\n`);
+        esp32wifi.attachStream(d.id, res);
+
+        // Xả hàng đợi cũ (nếu có) qua stream.
+        for (;;) {
+          const queued = esp32wifi.take(d.id);
+          if (!queued) break;
+          try { res.write(`data: ${JSON.stringify(queued)}\n\n`); } catch { break; }
+        }
+
+        const ka = setInterval(() => {
+          try {
+            esp32wifi.upsert(d.id, {}); // giữ online khi stream còn mở
+            res.write(`: ping ${Date.now()}\n\n`);
+          } catch {}
+        }, 15000);
+        req.on('close', () => { clearInterval(ka); esp32wifi.detachStream(d.id, res); });
+      };
+      if (req.method === 'POST') return jsonBody().then(handle).catch((e) => sendJson(res, 400, { ok: false, error: e.message }));
+      return handle({});
+    }
+
+    if (pathname === '/__dartc/wifi/wait') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'POST only' });
+      if (!esp32wifi.checkToken(req, urlObj)) return deny();
+      return jsonBody().then(async (b) => {
+        const id = String(b.id || '');
+        // Cho phép gửi kèm ack của lệnh trước để giảm số request.
+        if (b.ack && typeof b.ack === 'object') esp32wifi.ack(id, b.ack);
+        const d = esp32wifi.upsert(id, {
+          firmware: b.firmware,
+          version: b.version,
+          chip: b.chip,
+          ip: b.ip,
+          mac: b.mac,
+          rssi: b.rssi,
+          heap: b.heap,
+          uptime: b.uptime,
+          state: b.state,
+        });
+        const wantSec = Number(b.timeout || urlObj.searchParams.get('timeout') || 20);
+        const waitMs = Math.max(1, Math.min(30, Number.isFinite(wantSec) ? wantSec : 20)) * 1000;
+        const command = await esp32wifi.waitForCommand(d.id, waitMs);
+        sendJson(res, 200, { ok: true, command, serverTime: Date.now(), offlineMs: esp32wifi.offlineMs, id: d.id });
+      }).catch((e) => sendJson(res, 400, { ok: false, error: e.message }));
+    }
+
+    if (pathname === '/__dartc/wifi/poll') {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'GET only' });
+      if (!esp32wifi.checkToken(req, urlObj)) return deny();
+      const id = urlObj.searchParams.get('id') || '';
+      const d = esp32wifi.get(id);
+      if (!d) return sendJson(res, 404, { ok: false, error: 'thiết bị chưa đăng ký' });
+      return sendJson(res, 200, { ok: true, command: esp32wifi.take(id), serverTime: Date.now() });
+    }
+
+    if (pathname === '/__dartc/wifi/ack') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'POST only' });
+      if (!esp32wifi.checkToken(req, urlObj)) return deny();
+      return jsonBody().then((b) => {
+        const d = esp32wifi.ack(b.id, b);
+        sendJson(res, 200, { ok: true, id: d.id });
+      }).catch((e) => sendJson(res, 400, { ok: false, error: e.message }));
+    }
+
+    /* Trình duyệt -> server */
+    if (pathname === '/__dartc/wifi/devices') {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'GET only' });
+      if (!needUi()) return denyUi();
+      return sendJson(res, 200, { ok: true, devices: esp32wifi.list(), offlineMs: esp32wifi.offlineMs, needUi: !!esp32wifi.uiToken });
+    }
+
+    if (pathname === '/__dartc/wifi/command') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'POST only' });
+      if (!needUi()) return denyUi();
+      return jsonBody().then((b) => {
+        const cmd = esp32wifi.enqueue(b.id, b.command);
+        sendJson(res, 200, { ok: true, command: cmd });
+      }).catch((e) => sendJson(res, 400, { ok: false, error: e.message }));
+    }
+
+    if (pathname === '/__dartc/wifi/remove') {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'POST only' });
+      if (!needUi()) return denyUi();
+      return jsonBody().then((b) => {
+        sendJson(res, 200, { ok: esp32wifi.remove(b.id) });
+      }).catch((e) => sendJson(res, 400, { ok: false, error: e.message }));
+    }
+
+    return sendJson(res, 404, { ok: false, error: 'not found' });
+  }
+
+  /* --- ESP32-C6 bridge --- */
+  if (pathname.startsWith('/__dartc/esp/')) {
+    const readBody = () => new Promise((resolve, reject) => {
+      let buf = '';
+      req.on('data', (c) => { buf += c; if (buf.length > 1e6) { req.destroy(); reject(new Error('body too large')); } });
+      req.on('end', () => resolve(buf));
+      req.on('error', reject);
+    });
+    const denyRemote = () => {
+      sendJson(res, 403, { ok: false, error: 'chỉ dùng được trên máy chủ (local)' });
+    };
+
+    if (pathname === '/__dartc/esp/events') {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'GET only' });
+      return esp32.sseHandler(req, res);
+    }
+
+    if (pathname === '/__dartc/esp/status') {
+      if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'GET only' });
+      return sendJson(res, 200, esp32.status());
+    }
+
+    if (req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'POST only' });
+
+    return readBody().then((raw) => {
+      let body = {};
+      try { body = raw ? JSON.parse(raw) : {}; } catch { body = {}; }
+      if (pathname === '/__dartc/esp/connect') return sendJson(res, 200, esp32.connect(body.port, body.baud));
+      if (pathname === '/__dartc/esp/disconnect') return sendJson(res, 200, esp32.disconnect());
+      if (pathname === '/__dartc/esp/led') {
+        if (body.off) return sendJson(res, 200, esp32.ledOff());
+        return sendJson(res, 200, esp32.setLed(body.r, body.g, body.b));
+      }
+      if (pathname === '/__dartc/esp/ping') return sendJson(res, 200, esp32.ping());
+      if (pathname === '/__dartc/esp/flash') {
+        return esp32.flash().then((r) => sendJson(res, 200, r));
+      }
+      return sendJson(res, 404, { ok: false, error: 'not found' });
+    }).catch((err) => sendJson(res, 400, { ok: false, error: err.message }));
   }
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -671,6 +883,8 @@ function shutdown(signal) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
+  try { esp32.shutdown(); } catch { /* bỏ qua */ }
+  try { esp32wifi.flush(); } catch { /* bỏ qua */ }
   saveStats();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 5000).unref();

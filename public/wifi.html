@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESP32-C6 WiFi — dartc-website</title>
+  <meta name="description" content="Điều khiển ESP32-C6 qua WiFi, không cần cắm USB.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%230b1020'/%3E%3Ctext x='50' y='68' font-family='monospace' font-size='52' font-weight='700' fill='%2364e6b0' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .wifi-wrap { max-width: 980px; margin: 0 auto; padding: 24px 20px 64px; }
+    .wifi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 18px; }
+    .panel { background: rgba(255,255,255,0.04); border: 1px solid rgba(120,140,190,.22); border-radius: 16px; padding: 18px; }
+    .panel h3 { margin: 0 0 12px; font-size: 1rem; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row + .row { margin-top: 10px; }
+    input[type="text"], input[type="number"], input[type="password"] {
+      background: rgba(0,0,0,.25); color: #e8edf8; border: 1px solid rgba(120,140,190,.3);
+      border-radius: 10px; padding: 9px 11px; font: inherit; min-width: 0;
+    }
+    input[type="text"], input[type="password"] { flex: 1; }
+    input[type="number"] { width: 110px; }
+    .btn-sm { padding: 9px 14px; border-radius: 10px; border: 1px solid rgba(120,140,190,.35); background: rgba(255,255,255,.04); color: #e8edf8; cursor: pointer; font: inherit; font-weight: 600; }
+    .btn-sm:hover { border-color: rgba(100,230,176,.55); }
+    .btn-sm.primary { background: rgba(100,230,176,.14); border-color: rgba(100,230,176,.45); color: #64e6b0; }
+    .btn-sm.danger { background: rgba(255,100,100,.1); border-color: rgba(255,100,100,.35); color: #ff9a9a; }
+    .btn-sm:disabled { opacity: .5; cursor: not-allowed; }
+    .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #777; display: inline-block; margin-right: 8px; vertical-align: middle; }
+    .status-dot.on { background: #64e6b0; box-shadow: 0 0 10px rgba(100,230,176,.8); }
+    .status-dot.err { background: #ff7b7b; box-shadow: 0 0 10px rgba(255,123,123,.6); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .device-list { display: grid; gap: 8px; margin-top: 12px; }
+    .device { text-align: left; border: 1px solid rgba(120,140,190,.25); background: rgba(0,0,0,.18); color: #e8edf8; border-radius: 12px; padding: 10px 12px; cursor: pointer; font: inherit; }
+    .device:hover { border-color: rgba(100,230,176,.5); }
+    .device.active { border-color: rgba(100,230,176,.7); background: rgba(100,230,176,.08); }
+    .device .name { font-weight: 700; }
+    .device .meta { display: block; opacity: .65; font-size: 12px; margin-top: 3px; }
+    .kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 10px; font-size: 13px; }
+    .kv dt { opacity: .65; }
+    .kv dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+    .log { background: rgba(0,0,0,.3); border: 1px solid rgba(120,140,190,.15); border-radius: 12px; padding: 12px; height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+    .log .line { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,.03); }
+    .log .t { color: #8fa0c0; margin-right: 8px; }
+    .log .ok { color: #64e6b0; }
+    .log .err { color: #ff9a9a; }
+    .muted { opacity: .65; font-size: 13px; }
+    details { margin-top: 12px; }
+    summary { cursor: pointer; font-weight: 600; }
+    pre { background: rgba(0,0,0,.35); border: 1px solid rgba(120,140,190,.15); border-radius: 12px; padding: 12px; overflow: auto; font-size: 12px; }
+    .topbar { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+    .badge-live { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(120,140,190,.3); }
+    .badge-live.on { color: #64e6b0; border-color: rgba(100,230,176,.5); }
+  </style>
+</head>
+<body>
+  <div class="glow glow-a" aria-hidden="true"></div>
+  <div class="glow glow-b" aria-hidden="true"></div>
+
+  <header class="nav">
+    <a class="brand" href="/">
+      <span class="brand-mark">D</span>
+      <span class="brand-text">dartc-website</span>
+    </a>
+    <nav aria-label="Điều hướng chính">
+      <a href="/">Trang chủ</a>
+      <a href="/esp32.html">ESP32-C6</a>
+      <a href="/wifi.html" aria-current="page">ESP32-C6 WiFi</a>
+      <a href="/nodes.html">6 Node</a>
+    </nav>
+  </header>
+
+  <main class="wifi-wrap">
+    <section class="section" style="padding-top:24px">
+      <p class="badge"><span class="dot" aria-hidden="true"></span>ESP32-C6 · WiFi</p>
+      <h1>Điều khiển <span class="accent">ESP32-C6</span> qua WiFi</h1>
+      <p class="lead">Board tự kết nối WiFi <code>Cao Tien</code> và báo về server. Không cần cắm USB sau khi nạp firmware.</p>
+    </section>
+
+    <div class="wifi-grid">
+      <section class="panel">
+        <div class="topbar">
+          <h3 style="margin:0"><span id="netDot" class="status-dot"></span>Thiết bị</h3>
+          <span id="liveBadge" class="badge-live">đang tải…</span>
+        </div>
+        <div id="devices" class="device-list">
+          <p class="muted" style="margin:0">Chưa có thiết bị nào gửi heartbeat.</p>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <input id="uiToken" type="password" placeholder="Mã điều khiển (nếu server bật)" autocomplete="off">
+          <button id="btnSaveToken" class="btn-sm">Lưu mã</button>
+        </div>
+        <p class="muted" style="margin:10px 0 0">Thiếu mã khi server yêu cầu sẽ báo lỗi 401.</p>
+      </section>
+
+      <section class="panel">
+        <h3>Thông tin</h3>
+        <dl class="kv">
+          <dt>ID</dt><dd id="dId">—</dd>
+          <dt>Trạng thái</dt><dd id="dState">—</dd>
+          <dt>IP</dt><dd id="dIp">—</dd>
+          <dt>MAC</dt><dd id="dMac">—</dd>
+          <dt>RSSI</dt><dd id="dRssi">—</dd>
+          <dt>Chất lượng</dt><dd id="dQuality">—</dd>
+          <dt>Heap</dt><dd id="dHeap">—</dd>
+          <dt>Uptime</dt><dd id="dUptime">—</dd>
+          <dt>Ack cuối</dt><dd id="dAck">—</dd>
+        </dl>
+        <div class="row" style="margin-top:14px">
+          <button id="btnPing" class="btn-sm">Ping</button>
+          <button id="btnQuality" class="btn-sm primary">Đo chất lượng</button>
+          <button id="btnRemove" class="btn-sm danger">Xoá thiết bị</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="wifi-grid">
+      <section class="panel">
+        <h3>LED onboard</h3>
+        <div class="row">
+          <button id="btnLedOn" class="btn-sm primary">Bật LED</button>
+          <button id="btnLedOff" class="btn-sm">Tắt LED</button>
+        </div>
+        <p class="muted" style="margin-top:10px">LED RGB WS2812 onboard ESP32-C6 DevKitC-1 ở GPIO8. Bật = sáng trắng.</p>
+      </section>
+
+      <section class="panel">
+        <h3>Relay</h3>
+        <div class="row">
+          <button id="btnRelayOn" class="btn-sm primary">Đóng relay</button>
+          <button id="btnRelayOff" class="btn-sm">Ngắt relay</button>
+        </div>
+        <div class="row">
+          <input id="pulseMs" type="number" value="500" min="50" max="10000" step="50">
+          <button id="btnPulse" class="btn-sm">Pulse</button>
+          <button id="btnAllOff" class="btn-sm danger">Tắt tất cả</button>
+        </div>
+        <p class="muted" style="margin-top:10px">Relay mặc định GPIO4, mức cao = đóng. Pulse tự tắt sau thời gian đặt.</p>
+      </section>
+
+      <section class="panel" style="grid-column: 1 / -1;">
+        <div class="topbar">
+          <h3 style="margin:0">Nhật ký</h3>
+          <button id="btnClearLog" class="btn-sm">Xoá log</button>
+        </div>
+        <div id="log" class="log mono" aria-live="polite"></div>
+      </section>
+
+      <section class="panel" style="grid-column: 1 / -1;">
+        <h3>Nạp firmware WiFi</h3>
+        <p class="muted" style="margin-top:0">Sketch: <code>esp32/dartc_wifi/dartc_wifi.ino</code> · board <code>esp32:esp32:esp32c6:CDCOnBoot=cdc</code>. Sửa WiFi/token trong sketch rồi nạp bằng USB một lần.</p>
+        <pre class="mono">dartc-arduinoesp32sendbin add c6wifi ~/Projects/dartc-website/esp32/dartc_wifi --fqbn "esp32:esp32:esp32c6:CDCOnBoot=cdc"
+dartc-arduinoesp32sendbin flash c6wifi</pre>
+        <details>
+          <summary>Cấu hình trong sketch</summary>
+          <pre class="mono">#define WIFI_SSID    "Cao Tien"
+#define WIFI_PASS    "29092002"
+#define SERVER_URL   "https://dartc.site"
+#define DEVICE_TOKEN "dartc-c6-wifi-2026"
+#define LED_BRIGHTNESS 64
+#define PIN_RELAY    4</pre>
+        </details>
+        <p class="muted">Server đặt <code>DARTC_ESP_TOKEN</code> nếu muốn đổi token thiết bị, và <code>DARTC_WIFI_UI_TOKEN</code> để bắt buộc mã khi điều khiển từ trình duyệt.</p>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const logEl = $('log');
+    let devices = [];
+    let selectedId = localStorage.getItem('dartc_wifi_selected') || '';
+    let uiToken = localStorage.getItem('dartc_wifi_ui_token') || '';
+    let pollTimer = null;
+
+    $('uiToken').value = uiToken;
+
+    function ts() { return new Date().toLocaleTimeString('vi-VN', { hour12: false }); }
+    function addLog(text, cls) {
+      const div = document.createElement('div');
+      div.className = 'line ' + (cls || '');
+      const t = document.createElement('span'); t.className = 't'; t.textContent = ts();
+      const m = document.createElement('span'); m.textContent = text;
+      div.append(t, m);
+      logEl.appendChild(div);
+      while (logEl.childNodes.length > 300) logEl.removeChild(logEl.firstChild);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    function fmtDuration(sec) {
+      sec = Math.max(0, Math.floor(sec || 0));
+      const d = Math.floor(sec / 86400); sec %= 86400;
+      const h = Math.floor(sec / 3600); sec %= 3600;
+      const m = Math.floor(sec / 60); sec %= 60;
+      if (d) return `${d}d ${h}h ${m}m`;
+      if (h) return `${h}h ${m}m`;
+      if (m) return `${m}m ${sec}s`;
+      return `${sec}s`;
+    }
+
+    async function api(path, body) {
+      const opt = { method: body ? 'POST' : 'GET', headers: {} };
+      if (uiToken) opt.headers['X-Dartc-UI'] = uiToken;
+      if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+      const r = await fetch(path, opt);
+      const txt = await r.text();
+      let data;
+      try { data = JSON.parse(txt); } catch { data = { ok: false, error: txt }; }
+      if (r.status === 401) data.needToken = true;
+      return data;
+    }
+
+    function current() { return devices.find((d) => d.id === selectedId) || null; }
+
+    function renderDevices() {
+      const box = $('devices');
+      box.textContent = '';
+      if (!devices.length) {
+        const p = document.createElement('p');
+        p.className = 'muted';
+        p.style.margin = '0';
+        p.textContent = 'Chưa có thiết bị nào gửi heartbeat. Kiểm tra board đã nạp firmware và cùng WiFi.';
+        box.appendChild(p);
+        return;
+      }
+      devices.forEach((d) => {
+        const b = document.createElement('button');
+        b.className = 'device' + (d.id === selectedId ? ' active' : '');
+        const name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = (d.online ? '● ' : '○ ') + d.id;
+        const meta = document.createElement('span');
+        meta.className = 'meta';
+        meta.textContent = `${d.online ? 'online' : 'offline'} · ${d.ip || '—'} · RSSI ${d.rssi || 0} dBm`;
+        b.append(name, meta);
+        b.onclick = () => {
+          selectedId = d.id;
+          localStorage.setItem('dartc_wifi_selected', selectedId);
+          renderDevices();
+          renderInfo();
+        };
+        box.appendChild(b);
+      });
+    }
+
+    function rssiQuality(rssi) {
+      const v = Number(rssi || 0);
+      if (!v) return { label: '—', cls: '' };
+      if (v >= -55) return { label: `Rất tốt (${v} dBm)`, cls: 'ok' };
+      if (v >= -67) return { label: `Tốt (${v} dBm)`, cls: 'ok' };
+      if (v >= -75) return { label: `Trung bình (${v} dBm)`, cls: '' };
+      if (v >= -85) return { label: `Yếu (${v} dBm)`, cls: 'err' };
+      return { label: `Rất yếu (${v} dBm)`, cls: 'err' };
+    }
+
+    function renderInfo() {
+      const d = current();
+      $('dId').textContent = d ? d.id : '—';
+      $('dState').textContent = d ? (d.online ? 'online' : 'offline') : '—';
+      $('dIp').textContent = d ? (d.ip || '—') : '—';
+      $('dMac').textContent = d ? (d.mac || '—') : '—';
+      $('dRssi').textContent = d ? `${d.rssi || 0} dBm` : '—';
+      const q = d ? rssiQuality(d.rssi) : { label: '—', cls: '' };
+      $('dQuality').textContent = q.label;
+      $('dQuality').className = q.cls;
+      $('dHeap').textContent = d ? `${Math.round((d.heap || 0) / 1024)} KB` : '—';
+      $('dUptime').textContent = d ? fmtDuration(d.uptime) : '—';
+      if (d && d.lastAck) {
+        $('dAck').textContent = `${d.lastAck.ok ? 'OK' : 'FAIL'} · ${d.lastAck.message || ''}`;
+      } else {
+        $('dAck').textContent = '—';
+      }
+      const anyOn = devices.some((x) => x.online);
+      $('netDot').className = 'status-dot ' + (anyOn ? 'on' : 'err');
+      $('liveBadge').textContent = anyOn ? `${devices.filter(x => x.online).length} online` : 'không có thiết bị online';
+      $('liveBadge').className = 'badge-live' + (anyOn ? ' on' : '');
+    }
+
+    async function refresh() {
+      const r = await api('/__dartc/wifi/devices');
+      if (!r.ok) {
+        if (r.needToken) addLog('Thiếu/sai mã điều khiển (401)', 'err');
+        else addLog('Lỗi tải thiết bị: ' + (r.error || '?'), 'err');
+        $('netDot').className = 'status-dot err';
+        return;
+      }
+      devices = r.devices || [];
+      if (!devices.find((d) => d.id === selectedId)) selectedId = devices[0] ? devices[0].id : '';
+      renderDevices();
+      renderInfo();
+    }
+
+    async function send(command, label) {
+      const d = current();
+      if (!d) return addLog('Chưa chọn thiết bị', 'err');
+      const r = await api('/__dartc/wifi/command', { id: d.id, command });
+      if (r.ok) {
+        addLog(`${label} → đã xếp hàng (${r.command.cmdId})`, 'ok');
+        setTimeout(refresh, 700);   // cập nhật trạng thái sớm sau khi board chạy lệnh
+      } else addLog(`${label} lỗi: ${r.error || '?'}`, 'err');
+      return r;
+    }
+
+    async function measureQuality() {
+      const d = current();
+      if (!d) return addLog('Chưa chọn thiết bị', 'err');
+      addLog('Đang đo chất lượng kết nối (3 lần ping)...');
+      const rtts = [];
+      for (let i = 0; i < 3; i++) {
+        const t0 = performance.now();
+        const r = await api('/__dartc/wifi/command', { id: d.id, command: { cmd: 'ping' } });
+        if (!r.ok || !r.command || !r.command.cmdId) {
+          addLog(`Ping ${i + 1}/3 lỗi: ${(r && r.error) || '?'}`, 'err');
+          continue;
+        }
+        const cmdId = r.command.cmdId;
+        let ok = false;
+        for (let k = 0; k < 60; k++) { // chờ tối đa ~15s
+          await new Promise((res) => setTimeout(res, 250));
+          const rr = await api('/__dartc/wifi/devices');
+          const dev = rr.ok ? (rr.devices || []).find((x) => x.id === d.id) : null;
+          if (dev && dev.lastAck && dev.lastAck.cmdId === cmdId) {
+            rtts.push(Math.round(performance.now() - t0));
+            ok = true;
+            break;
+          }
+        }
+        if (!ok) addLog(`Ping ${i + 1}/3 timeout (không thấy ack)`, 'err');
+      }
+      await refresh();
+      const dev = current();
+      const q = dev ? rssiQuality(dev.rssi) : { label: '—' };
+      if (!rtts.length) {
+        addLog(`Chất lượng: ${q.label}. Không đo được RTT (board chưa ack).`, 'err');
+        return;
+      }
+      const avg = Math.round(rtts.reduce((a, b) => a + b, 0) / rtts.length);
+      const min = Math.min(...rtts);
+      const max = Math.max(...rtts);
+      let grade = 'Tốt';
+      if (avg > 2500 || max > 4000) grade = 'Chậm';
+      else if (avg > 1200) grade = 'Trung bình';
+      addLog(`Chất lượng: ${q.label} · RTT ${avg}ms (min ${min} / max ${max}, ${rtts.length}/3 ack) · ${grade}`, avg <= 1200 ? 'ok' : 'err');
+    }
+
+    $('btnSaveToken').onclick = () => {
+      uiToken = $('uiToken').value.trim();
+      localStorage.setItem('dartc_wifi_ui_token', uiToken);
+      addLog(uiToken ? 'Đã lưu mã điều khiển' : 'Đã xoá mã điều khiển', 'ok');
+      refresh();
+    };
+    $('btnPing').onclick = () => send({ cmd: 'ping' }, 'PING');
+    $('btnQuality').onclick = () => measureQuality();
+    $('btnLedOn').onclick = () => send({ cmd: 'led', on: true }, 'LED ON');
+    $('btnLedOff').onclick = () => send({ cmd: 'led', on: false }, 'LED OFF');
+    $('btnRelayOn').onclick = () => send({ cmd: 'relay', on: true }, 'RELAY ON');
+    $('btnRelayOff').onclick = () => send({ cmd: 'relay', on: false }, 'RELAY OFF');
+    $('btnPulse').onclick = () => send({ cmd: 'pulse', ms: Number($('pulseMs').value) }, 'PULSE');
+    $('btnAllOff').onclick = () => send({ cmd: 'off' }, 'ALL OFF');
+    $('btnRemove').onclick = async () => {
+      const d = current();
+      if (!d) return;
+      if (!confirm(`Xoá ${d.id} khỏi danh sách?`)) return;
+      const r = await api('/__dartc/wifi/remove', { id: d.id });
+      addLog('REMOVE ' + JSON.stringify(r), r.ok ? 'ok' : 'err');
+      selectedId = '';
+      refresh();
+    };
+    $('btnClearLog').onclick = () => { logEl.textContent = ''; };
+
+    refresh();
+    pollTimer = setInterval(refresh, 1200);
+  </script>
+</body>
+</html>

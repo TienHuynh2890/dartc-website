@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESP32-C6 — dartc-website</title>
+  <meta name="description" content="Điều khiển ESP32-C6: xem tín hiệu, điều khiển LED RGB, nạp firmware.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%230b1020'/%3E%3Ctext x='50' y='68' font-family='monospace' font-size='52' font-weight='700' fill='%2364e6b0' text-anchor='middle'%3ED%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .esp-wrap { max-width: 980px; margin: 0 auto; padding: 24px 20px 64px; }
+    .esp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 18px; }
+    .panel { background: rgba(255,255,255,0.04); border: 1px solid rgba(120,140,190,.22); border-radius: 16px; padding: 18px; }
+    .panel h3 { margin: 0 0 12px; font-size: 1rem; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row + .row { margin-top: 10px; }
+    input[type="text"], input[type="number"] {
+      background: rgba(0,0,0,.25); color: #e8edf8; border: 1px solid rgba(120,140,190,.3);
+      border-radius: 10px; padding: 9px 11px; font: inherit; min-width: 0;
+    }
+    input[type="text"] { flex: 1; }
+    input[type="number"] { width: 110px; }
+    input[type="color"] { width: 52px; height: 40px; border: 0; background: transparent; padding: 0; cursor: pointer; }
+    .btn-sm { padding: 9px 14px; border-radius: 10px; border: 1px solid rgba(120,140,190,.35); background: rgba(255,255,255,.04); color: #e8edf8; cursor: pointer; font: inherit; font-weight: 600; }
+    .btn-sm:hover { border-color: rgba(100,230,176,.55); }
+    .btn-sm.primary { background: rgba(100,230,176,.14); border-color: rgba(100,230,176,.45); color: #64e6b0; }
+    .btn-sm.danger { background: rgba(255,100,100,.1); border-color: rgba(255,100,100,.35); color: #ff9a9a; }
+    .btn-sm:disabled { opacity: .5; cursor: not-allowed; }
+    .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #777; display: inline-block; margin-right: 8px; vertical-align: middle; }
+    .status-dot.on { background: #64e6b0; box-shadow: 0 0 10px rgba(100,230,176,.8); }
+    .status-dot.err { background: #ff7b7b; box-shadow: 0 0 10px rgba(255,123,123,.6); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .log { background: rgba(0,0,0,.3); border: 1px solid rgba(120,140,190,.15); border-radius: 12px; padding: 12px; height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+    .log .line { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,.03); }
+    .log .t { color: #8fa0c0; margin-right: 8px; }
+    .log .signal { color: #64e6b0; }
+    .log .hello { color: #7cc4ff; }
+    .log .err { color: #ff9a9a; }
+    .kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 10px; font-size: 13px; }
+    .kv dt { opacity: .65; }
+    .kv dd { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+    .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .preset { width: 34px; height: 34px; border-radius: 10px; border: 2px solid rgba(255,255,255,.12); cursor: pointer; }
+    .preset:hover { transform: scale(1.06); }
+    .flash-out { background: rgba(0,0,0,.35); border: 1px solid rgba(120,140,190,.15); border-radius: 12px; padding: 12px; height: 180px; overflow: auto; margin-top: 10px; font-size: 11px; white-space: pre-wrap; }
+    .muted { opacity: .65; font-size: 13px; }
+    .topbar { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="glow glow-a" aria-hidden="true"></div>
+  <div class="glow glow-b" aria-hidden="true"></div>
+
+  <header class="nav">
+    <a class="brand" href="/">
+      <span class="brand-mark">D</span>
+      <span class="brand-text">dartc-website</span>
+    </a>
+    <nav aria-label="Điều hướng chính">
+      <a href="/">Trang chủ</a>
+      <a href="/esp32.html" aria-current="page">ESP32-C6</a>
+      <a href="/wifi.html">ESP32-C6 WiFi</a>
+      <a href="/nodes.html">6 Node</a>
+    </nav>
+  </header>
+
+  <main class="esp-wrap">
+    <section class="section" style="padding-top:24px">
+      <p class="badge"><span class="dot" aria-hidden="true"></span>ESP32-C6 · USB Serial/JTAG</p>
+      <h1>Điều khiển <span class="accent">ESP32-C6</span></h1>
+      <p class="lead">Chờ tín hiệu từ board qua serial, xem log realtime, điều khiển LED RGB onboard, và nạp firmware bằng <code>dartc-arduinoesp32sendbin</code>.</p>
+    </section>
+
+    <div class="esp-grid">
+      <section class="panel">
+        <h3><span id="connDot" class="status-dot"></span>Kết nối</h3>
+        <div class="row">
+          <input id="port" type="text" value="/dev/ttyACM0" spellcheck="false">
+          <input id="baud" type="number" value="115200" min="1200" step="100">
+        </div>
+        <div class="row">
+          <button id="btnConnect" class="btn-sm primary">Kết nối</button>
+          <button id="btnDisconnect" class="btn-sm">Ngắt</button>
+          <button id="btnPing" class="btn-sm">Ping</button>
+        </div>
+        <p id="connMsg" class="muted" style="margin:10px 0 0">Chưa kết nối.</p>
+        <dl class="kv" style="margin-top:14px">
+          <dt>Board</dt><dd id="stBoard">—</dd>
+          <dt>Firmware</dt><dd id="stFw">—</dd>
+          <dt>Uptime</dt><dd id="stUptime">—</dd>
+          <dt>LED</dt><dd id="stLed">—</dd>
+          <dt>BOOT</dt><dd id="stBoot">—</dd>
+        </dl>
+      </section>
+
+      <section class="panel">
+        <h3>LED RGB onboard</h3>
+        <div class="row">
+          <input id="color" type="color" value="#64e6b0" aria-label="Chọn màu">
+          <input id="hex" type="text" value="#64e6b0" spellcheck="false" style="max-width:140px">
+          <button id="btnLed" class="btn-sm primary">Gửi màu</button>
+          <button id="btnOff" class="btn-sm danger">Tắt LED</button>
+        </div>
+        <div class="presets" id="presets"></div>
+        <p class="muted" style="margin-top:12px">LED onboard ESP32-C6 DevKitC-1 thường là GPIO8 (RGB_BUILTIN). Lệnh gửi qua serial: <code>{"cmd":"led","r":..,"g":..,"b":..}</code>.</p>
+      </section>
+    </div>
+
+    <div class="esp-grid">
+      <section class="panel" style="grid-column: 1 / -1;">
+        <div class="topbar">
+          <h3 style="margin:0">Tín hiệu / log realtime</h3>
+          <div class="row" style="margin:0">
+            <button id="btnClearLog" class="btn-sm">Xoá log</button>
+          </div>
+        </div>
+        <div id="log" class="log mono" aria-live="polite"></div>
+      </section>
+
+      <section class="panel" style="grid-column: 1 / -1;">
+        <div class="topbar">
+          <h3 style="margin:0">Nạp firmware</h3>
+          <div class="row" style="margin:0">
+            <button id="btnFlash" class="btn-sm primary">Nạp dartc_rgb vào ESP32-C6</button>
+          </div>
+        </div>
+        <p class="muted" style="margin:0">Dùng <code>dartc-arduinoesp32sendbin</code> để build và flash sketch <code>esp32/dartc_rgb/dartc_rgb.ino</code>. Trong lúc flash, kết nối serial sẽ tạm ngắt.</p>
+        <pre id="flashOut" class="flash-out mono">(chưa nạp)</pre>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const logEl = $('log');
+    const flashOut = $('flashOut');
+    let es = null;
+
+    function ts() { return new Date().toLocaleTimeString('vi-VN', { hour12: false }); }
+    function addLog(text, cls) {
+      const div = document.createElement('div');
+      div.className = 'line ' + (cls || '');
+      const t = document.createElement('span'); t.className = 't'; t.textContent = ts();
+      const m = document.createElement('span'); m.textContent = text;
+      div.append(t, m);
+      logEl.appendChild(div);
+      while (logEl.childNodes.length > 300) logEl.removeChild(logEl.firstChild);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function setConn(connected, msg) {
+      $('connDot').className = 'status-dot ' + (connected ? 'on' : '');
+      $('connMsg').textContent = msg || (connected ? 'Đã kết nối.' : 'Chưa kết nối.');
+    }
+
+    function setStatus(s) {
+      if (!s) return;
+      if (s.lastHello) {
+        $('stBoard').textContent = s.lastHello.board || '—';
+        $('stFw').textContent = (s.lastHello.firmware || '') + (s.lastHello.version ? ' v' + s.lastHello.version : '');
+      }
+      if (s.lastStatus) {
+        $('stUptime').textContent = Math.floor((s.lastStatus.uptime_ms || 0) / 1000) + 's';
+        $('stLed').textContent = `rgb(${s.lastStatus.r}, ${s.lastStatus.g}, ${s.lastStatus.b})`;
+        $('stBoot').textContent = s.lastStatus.boot ? 'nhấn' : 'nhả';
+      }
+      if (typeof s.connected === 'boolean') setConn(s.connected, s.lastError ? 'Lỗi: ' + s.lastError : undefined);
+    }
+
+    async function api(path, body) {
+      const opt = { method: body ? 'POST' : 'GET', headers: {} };
+      if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+      const r = await fetch(path, opt);
+      const txt = await r.text();
+      try { return JSON.parse(txt); } catch { return { ok: false, error: txt }; }
+    }
+
+    function startSSE() {
+      if (es) es.close();
+      es = new EventSource('/__dartc/esp/events');
+      es.addEventListener('snapshot', (e) => { try { setStatus(JSON.parse(e.data)); } catch {} });
+      es.addEventListener('hello', (e) => { const d = JSON.parse(e.data); addLog('HELLO ' + JSON.stringify(d), 'hello'); setStatus({ lastHello: d }); });
+      es.addEventListener('status', (e) => { const d = JSON.parse(e.data); setStatus({ lastStatus: d }); });
+      es.addEventListener('signal', (e) => { const d = JSON.parse(e.data); addLog('SIGNAL ' + (d.name || '') + ' ' + JSON.stringify(d), 'signal'); });
+      es.addEventListener('bridge', (e) => {
+        const d = JSON.parse(e.data);
+        if (d.error) addLog('BRIDGE ERR ' + d.error, 'err');
+        else addLog('BRIDGE ' + (d.connected ? 'connected' : 'disconnected') + ' ' + (d.port || ''), '');
+        setConn(!!d.connected, d.error ? 'Lỗi: ' + d.error : undefined);
+      });
+      es.addEventListener('flash', (e) => {
+        const d = JSON.parse(e.data);
+        if (d.chunk) { flashOut.textContent += d.chunk; flashOut.scrollTop = flashOut.scrollHeight; }
+        if (d.running === false) { addLog('FLASH ' + (d.ok ? 'OK' : 'FAIL'), d.ok ? 'hello' : 'err'); $('btnFlash').disabled = false; }
+      });
+      es.addEventListener('message', (e) => { addLog('MSG ' + e.data, ''); });
+      es.onerror = () => { setConn(false, 'Mất SSE, đang thử lại...'); };
+    }
+
+    $('btnConnect').onclick = async () => {
+      const r = await api('/__dartc/esp/connect', { port: $('port').value.trim(), baud: Number($('baud').value) });
+      addLog('CONNECT ' + JSON.stringify(r), r.ok ? '' : 'err');
+      if (!r.ok) $('connMsg').textContent = 'Lỗi: ' + (r.error || 'không rõ');
+    };
+    $('btnDisconnect').onclick = async () => { const r = await api('/__dartc/esp/disconnect', {}); addLog('DISCONNECT ' + JSON.stringify(r)); };
+    $('btnPing').onclick = async () => { const r = await api('/__dartc/esp/ping', {}); addLog('PING ' + JSON.stringify(r), r.ok ? '' : 'err'); };
+    $('btnClearLog').onclick = () => { logEl.textContent = ''; };
+
+    function hexToRgb(hex) {
+      const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+      if (!m) return null;
+      const n = parseInt(m[1], 16);
+      return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    }
+    $('color').oninput = () => { $('hex').value = $('color').value; };
+    $('hex').oninput = () => { const rgb = hexToRgb($('hex').value); if (rgb) $('color').value = '#' + [rgb.r,rgb.g,rgb.b].map(x=>x.toString(16).padStart(2,'0')).join(''); };
+    $('btnLed').onclick = async () => {
+      const rgb = hexToRgb($('hex').value);
+      if (!rgb) return addLog('HEX không hợp lệ', 'err');
+      const r = await api('/__dartc/esp/led', rgb);
+      addLog('LED ' + JSON.stringify(rgb) + ' -> ' + JSON.stringify(r), r.ok ? '' : 'err');
+    };
+    $('btnOff').onclick = async () => { const r = await api('/__dartc/esp/led', { off: true }); addLog('LED OFF -> ' + JSON.stringify(r), r.ok ? '' : 'err'); };
+
+    const presetColors = ['#ff0000','#ff7a00','#ffd000','#64e6b0','#00d4ff','#3b82f6','#a855f7','#ff4fd8','#ffffff','#000000'];
+    const presets = $('presets');
+    presetColors.forEach((c) => {
+      const b = document.createElement('button');
+      b.className = 'preset'; b.style.background = c; b.title = c;
+      b.onclick = () => { $('color').value = c === '#000000' ? '#000000' : c; $('hex').value = c; $('btnLed').click(); };
+      presets.appendChild(b);
+    });
+
+    $('btnFlash').onclick = async () => {
+      if (!confirm('Nạp firmware dartc_rgb vào ESP32-C6? Serial sẽ tạm ngắt.')) return;
+      $('btnFlash').disabled = true;
+      flashOut.textContent = '';
+      addLog('FLASH bắt đầu...', '');
+      const r = await api('/__dartc/esp/flash', {});
+      if (!r.ok && r.error) { addLog('FLASH lỗi: ' + r.error, 'err'); $('btnFlash').disabled = false; }
+    };
+
+    startSSE();
+    api('/__dartc/esp/status').then(setStatus).catch(() => {});
+  </script>
+</body>
+</html>

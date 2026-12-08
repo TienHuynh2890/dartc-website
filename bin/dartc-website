@@ -243,7 +243,8 @@ async function cmdRun(args) {
   const result = await manager.restart({ stateDir: STATE_DIR, port: PORT });
   ok(result.message);
   info(`  Mở: http://127.0.0.1:${PORT}`);
-  if (PUBLIC_URL) info(`  Công khai: ${PUBLIC_URL}`);
+  const st = await manager.status({ stateDir: STATE_DIR, port: PORT });
+  if (st.tunnel === 'active' && PUBLIC_URL) info(`  Công khai: ${PUBLIC_URL}`);
 }
 
 async function cmdSite() {
@@ -531,20 +532,22 @@ async function cmdCheck(args) {
 function cmdAdmin(args) {
   const sub = args[0] || 'status';
   if (sub === '-h' || sub === '--help' || sub === 'help') {
-    info(`Dùng: dartc-website admin [reset|on|off|status|log]
+    info(`Dùng: dartc-website admin [reset|on|off|status|log|trust-usb|unlock]
 
   reset          tạo mật khẩu mới (in ra một lần)
   on             bật trang /admin
   off            tắt trang /admin
   status         xem trạng thái
   log            xem lệnh admin gần đây
+  trust-usb      tin cậy điện thoại đang cắm USB (adb) cho unlock
+  unlock         cắm USB điện thoại đã tin cậy rồi reset mật khẩu admin
 
   Trang quản trị: ${PUBLIC_URL}/admin
   Chỉ chạy được các lệnh trong allowlist, không có shell tự do.`);
     return;
   }
 
-  const valid = new Set(['reset', 'passwd', 'on', 'off', 'status', 'log']);
+  const valid = new Set(['reset', 'passwd', 'on', 'off', 'status', 'log', 'trust-usb', 'trust', 'unlock', 'usb-unlock']);
   if (!valid.has(sub)) {
     fail(`Lệnh admin không hợp lệ: ${sub}`);
     info("Chạy 'dartc-website admin -h' để xem hướng dẫn.");
@@ -593,12 +596,13 @@ function cmdHelp() {
   info(`${C.bold}dartc-website ${VERSION}${C.reset} — điều khiển website tĩnh
 
 ${C.bold}Cách dùng${C.reset}
+  dartc-website                 bật website (mặc định)
   dartc-website <lệnh> [tùy chọn]
 
 ${C.bold}Chạy website${C.reset}
+  dartc-website start           bật website (tự bật tunnel nếu đã cấu hình)
   dartc-website run [thư-mục]   phục vụ thư mục HTML (mặc định: ./public)
   dartc-website site            xem thư mục đang phục vụ
-  dartc-website start           bật website (và tunnel nếu đã cấu hình)
   dartc-website stop            tắt
   dartc-website restart         khởi động lại
   dartc-website status          trạng thái dịch vụ
@@ -637,7 +641,7 @@ Website công khai (nếu dùng Cloudflare Tunnel): ${PUBLIC_URL}`);
 
 async function main() {
   const argv = process.argv.slice(2);
-  const command = argv[0] || 'help';
+  const command = argv[0] || 'start';
   const args = argv.slice(1);
 
   switch (command) {
@@ -666,7 +670,8 @@ async function main() {
         const result = await manager.start({ stateDir: STATE_DIR, port: PORT });
         ok(result.message);
         info(`  Local: http://127.0.0.1:${PORT}`);
-        if (PUBLIC_URL) info(`  Public: ${PUBLIC_URL}`);
+        const st = await manager.status({ stateDir: STATE_DIR, port: PORT });
+        if (st.tunnel === 'active' && PUBLIC_URL) info(`  Public: ${PUBLIC_URL}`);
       } catch (err) {
         fail(err.message);
         process.exitCode = 1;
@@ -685,6 +690,8 @@ async function main() {
         const result = await manager.restart({ stateDir: STATE_DIR, port: PORT });
         ok(result.message);
         info(`  Local: http://127.0.0.1:${PORT}`);
+        const st = await manager.status({ stateDir: STATE_DIR, port: PORT });
+        if (st.tunnel === 'active' && PUBLIC_URL) info(`  Public: ${PUBLIC_URL}`);
       } catch (err) {
         fail(err.message);
         process.exitCode = 1;
