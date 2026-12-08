@@ -27,7 +27,127 @@ node --version
 
 ## Cài đặt
 
-### Linux / macOS
+### Raspberry Pi (Raspberry Pi OS / Debian-based)
+
+Áp dụng cho Raspberry Pi 3/4/5 (64-bit hoặc 32-bit). Cần Node.js >= 18.15.
+
+**1) Cài Node.js (khuyến nghị Node 20 LTS):**
+
+```bash
+# Kiểm tra kiến trúc
+uname -m   # aarch64 = 64-bit, armv7l = 32-bit
+
+# Cài Node 20 qua NodeSource
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+sudo apt-get install -y nodejs git
+
+node --version
+npm --version
+```
+
+> Nếu máy yếu hoặc không muốn dùng NodeSource, có thể dùng `nvm`:
+> `curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash` rồi `nvm install 20`.
+
+**2) Tải mã nguồn và cài lệnh:**
+
+```bash
+git clone https://github.com/TienHuynh2890/dartc-website.git
+cd dartc-website
+
+# Cài lệnh dartc-website vào PATH (tạo lệnh global)
+sudo npm install -g .
+
+# Hoặc chạy trực tiếp không cần cài global
+node bin/dartc-website start
+```
+
+**3) Chạy thử:**
+
+```bash
+dartc-website start
+dartc-website status
+```
+
+Mở trình duyệt tại <http://<IP-cua-Pi>:8080> (nếu chạy với `HOST=0.0.0.0`) hoặc <http://127.0.0.1:8080> trên chính Pi.
+
+**4) (Khuyến nghị) Chạy tự động khi khởi động bằng systemd:**
+
+```bash
+# tạo thư mục dữ liệu
+sudo mkdir -p /var/lib/dartc
+sudo chown $USER:$USER /var/lib/dartc
+
+# cài service (sửa User/Group/WorkingDirectory/ExecStart cho đúng máy)
+sudo cp deploy/dartc-website.service /etc/systemd/system/
+sudo nano /etc/systemd/system/dartc-website.service
+```
+
+Sửa các dòng sau cho khớp user và đường dẫn trên Pi của bạn:
+
+```ini
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/dartc-website
+ExecStart=/usr/bin/node /home/pi/dartc-website/server.js
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
+Environment=STATE_DIR=/var/lib/dartc
+```
+
+Sau đó bật dịch vụ:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now dartc-website
+sudo systemctl status dartc-website
+```
+
+Xem log:
+
+```bash
+journalctl -u dartc-website -f
+# hoặc
+dartc-website logs
+```
+
+**5) (Tùy chọn) Công khai ra Internet bằng Cloudflare Tunnel trên Pi:**
+
+```bash
+# Cài cloudflared cho ARM
+curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64.deb -o cloudflared.deb
+# Pi 32-bit dùng: cloudflared-linux-arm.deb
+sudo dpkg -i cloudflared.deb
+
+cloudflared tunnel login
+cloudflared tunnel create dartc
+```
+
+Tạo `cloudflared/config.yml` (xem mục Cloudflare Tunnel bên dưới), rồi cài service:
+
+```bash
+sudo cp deploy/dartc-tunnel.service /etc/systemd/system/
+sudo nano /etc/systemd/system/dartc-tunnel.service   # sửa User/WorkingDirectory
+sudo systemctl daemon-reload
+sudo systemctl enable --now dartc-tunnel
+```
+
+### Linux (Ubuntu/Debian/Arch/Fedora...)
+
+**1) Cài Node.js (>= 18.15):**
+
+```bash
+# Ubuntu/Debian
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+sudo apt-get install -y nodejs git
+
+# Arch
+sudo pacman -S nodejs npm git
+
+# Fedora
+sudo dnf install nodejs npm git
+```
+
+**2) Tải và cài:**
 
 ```bash
 git clone https://github.com/TienHuynh2890/dartc-website.git
@@ -38,12 +158,44 @@ npm install -g .
 
 # Cách 2: không cài global, chạy trực tiếp
 node bin/dartc-website start
+# hoặc
+./run.sh start
 ```
 
 Nếu `npm install -g .` báo lỗi quyền, dùng `sudo npm install -g .` hoặc cấu hình
-npm prefix riêng. Có thể dùng `npm link` thay thế.
+npm prefix riêng:
+
+```bash
+mkdir -p ~/.npm-global
+npm config set prefix '~/.npm-global'
+echo 'export PATH="$HOME/.npm-global/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+npm install -g .
+```
+
+**3) Chạy nền tự động (systemd):** xem mục [Chạy nền và tự khởi động lại](#chạy-nền-và-tự-khởi-động-lại).
+
+Mở trình duyệt tại <http://127.0.0.1:8080>.
 
 ### Windows (PowerShell)
+
+**1) Cài Node.js:**
+
+- Tải bản LTS tại <https://nodejs.org> và cài đặt (chọn “Add to PATH”).
+- Hoặc dùng winget:
+
+```powershell
+winget install OpenJS.NodeJS.LTS
+```
+
+Kiểm tra (mở PowerShell mới):
+
+```powershell
+node --version
+npm --version
+```
+
+**2) Tải và cài:**
 
 ```powershell
 git clone https://github.com/TienHuynh2890/dartc-website.git
@@ -62,6 +214,14 @@ node bin\dartc-website start
 # hoặc
 .\dartc-website.cmd start
 ```
+
+**3) Mở firewall nếu muốn máy khác trong LAN truy cập:**
+
+```powershell
+New-NetFirewallRule -DisplayName "dartc-website" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow
+```
+
+**4) Tự chạy khi đăng nhập:** xem mục [Windows](#windows) trong phần chạy nền.
 
 Mở trình duyệt tại <http://127.0.0.1:8080>.
 
@@ -142,6 +302,57 @@ Khác
   man               mở man page (Linux/macOS)
   -h, --help        trợ giúp
   -v, --version     phiên bản
+```
+
+## ESP32-C6 qua WiFi (không cần USB)
+
+Board ESP32-C6 tự kết nối WiFi và báo về server, không cần cắm USB sau khi nạp.
+Giao diện: <http://127.0.0.1:8080/wifi.html> hoặc
+<https://dartc.site/wifi.html>.
+
+Firmware: `esp32/dartc_wifi/dartc_wifi.ino`
+
+```cpp
+#define WIFI_SSID    "Cao Tien"
+#define WIFI_PASS    "29092002"
+#define SERVER_URL   "https://dartc.site"
+#define DEVICE_TOKEN "dartc-c6-wifi-2026"
+#define LED_BRIGHTNESS 64   // LED RGB onboard (0-255)
+#define PIN_RELAY    4      // IN module relay (mức cao = đóng)
+```
+
+Nạp lần đầu bằng USB:
+
+```bash
+dartc-arduinoesp32sendbin add c6wifi ~/Projects/dartc-website/esp32/dartc_wifi --fqbn "esp32:esp32:esp32c6:CDCOnBoot=cdc"
+dartc-arduinoesp32sendbin flash c6wifi
+# hoặc chọn board đích bằng -d (c6, c3, wroom…)
+dartc-arduinoesp32sendbin flash c6wifi -d c6
+```
+
+Board sẽ:
+
+- Giữ long-poll tới 20 giây tại `/__dartc/wifi/wait`
+- Server trả lệnh ngay khi có người bấm nút (không chờ nhịp 2 giây)
+- Thực thi `ping`, `led`, `relay`, `pulse`, `off` rồi gửi `/__dartc/wifi/ack`
+
+Server lưu danh sách thiết bị trong `data/esp32-wifi.json` (hoặc `STATE_DIR`),
+tự đánh dấu offline sau 45 giây không có heartbeat.
+
+### Bảo mật
+
+- Token thiết bị lấy từ `DARTC_ESP_TOKEN` (mặc định `dartc-c6-wifi-2026`);
+  firmware phải dùng cùng token.
+- Trang điều khiển mặc định mở. Đặt `DARTC_WIFI_UI_TOKEN` để bắt buộc nhập mã
+  trong ô “Mã điều khiển” trên `/wifi.html` trước khi xem/ra lệnh.
+- Endpoint thiết bị (`beat`, `poll`, `ack`) luôn yêu cầu token thiết bị.
+- Nếu mở qua `dartc.site`, Cloudflare Tunnel chuyển tiếp HTTPS; firmware dùng
+  `WiFiClientSecure::setInsecure()` nên không cần nạp chứng chỉ.
+
+Ví dụ chạy server có mã điều khiển:
+
+```bash
+DARTC_ESP_TOKEN="token-thiet-bi" DARTC_WIFI_UI_TOKEN="ma-cua-ban" dartc-website restart
 ```
 
 ## Người ra vào
